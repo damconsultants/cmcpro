@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" layout="admin-1column" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <css src="DamConsultants_Cmcpro::css/canto.css"/>
+        <css src="DamConsultants_Cmcpro::css/select2.min.css"/>
+        <!-- <script src="DamConsultants_Cmcpro::js/canto-compactview-2-latest.js"/> -->
+        <script src="DamConsultants_Cmcpro::js/canto-custom.js"/>
+        <script src="DamConsultants_Cmcpro::js/canto-import.js"/>
+    </head>
+    <body>
+        <referenceContainer name="before.body.end">
+            <block class="Magento\Backend\Block\Template" name="canto.uc.config"
+                   template="DamConsultants_Cmcpro::canto_config.phtml">
+                <arguments>
+                    <argument name="canto_domain" xsi:type="helper"
+                              helper="DamConsultants\Cmcpro\Helper\Data::getCantoDomain"/>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

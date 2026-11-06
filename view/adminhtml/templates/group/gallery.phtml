@@ -1,0 +1,913 @@
+<?php
+$entity_id = $block->getEntityId();
+if (isset($entity_id) && !empty($entity_id)) {
+    $entity_id = $block->getEntityId();
+} else {
+    $entity_id = 0;
+}
+$currentProduct = "current_product";
+//$helper = $this->helper("DamConsultants\Cmcpro\Helper\Data");
+$magentoImageRoll = $block->getBulkImageRoll();
+$product = $block->getProduct($currentProduct);
+$product_id = $product->getId();
+$sku = $product->getSku();
+$canto_image = $product->getCantoMultiImg();
+$attr = [];
+$all_magento_roles = [];
+$configuration_domain = $block->getCantoDomain();
+foreach ($magentoImageRoll as $attribute) {
+    $front_label = $attribute->getFrontendLabel();
+    $attr[] = [
+        'code' => $front_label,
+        'label' => $front_label
+    ];
+    $all_magento_roles[] = $front_label;
+}
+$get_base_url = $block->getBaseUrl();
+
+?>
+
+<style>
+    .success-msg-sync,
+    .error-msg-sync {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 3px 3px 3px 3px;
+    }
+
+    .success-msg-sync {
+        color: #270;
+        background-color: #DFF2BF;
+    }
+
+    .error-msg-sync {
+        color: #D8000C;
+        background-color: #FFBABA;
+    }
+
+    table{
+        display: table;
+        border-collapse: separate;
+        box-sizing: border-box;
+        text-indent: initial;
+        border-spacing: 2px;
+        border-color: grey;
+    }
+    .dynamic-row th{
+        color: #303030;
+        font-size: 1.4rem;
+        font-weight: 600;
+        background-color: #efefef;
+        border: 0;
+        border-bottom: 1px solid #fff;
+        padding: 16px;
+        text-align: left;
+        vertical-align: top;
+    }
+    .admin__control-textarea{
+        height: 135px;
+    }
+    tr {
+        display: table-row;
+        vertical-align: inherit;
+        border-color: inherit;
+    }
+    td, th {
+        padding: 16px;
+        width: 500px;
+    }
+    .url{
+        background-color: #fff;
+        border: 1px solid #adadad;
+        border-radius: 1px;
+        box-shadow: none;
+        color: #303030;
+        font-size: 1.4rem;
+        font-weight: 400;
+        height: 40px;
+        line-height: 1.36;
+        padding: 5px !important;
+        transition: border-color .1s linear;
+        vertical-align: baseline;
+        width: 100%;
+
+    }
+    #external_image{
+        background-color: #eb5202;
+        border-color: #eb5202;
+        color: #ffffff;
+        text-shadow: 1px 1px 0 rgb(0 0 0 / 25%);
+    }
+</style>
+<div class="success-msg-sync" style="display:none;"></div>
+<div class="error-msg-sync" style="display:none;"></div>
+<div class="row">
+    <div class="add-video-button-container">
+        <button type="button" name="external_image" id="external_image" class="canto-pickup-img-btn">Cmcpro Image</button>
+        <button type="button" name="import_image_canto"
+        id="import_image_canto" class="action-secondary"
+        style="float:left;">Import Image</button>
+    </div>
+</div>
+
+<table class="dynamic-rows" id="sortable">
+    <thead>
+        <tr style="background: #efefef;">
+            <th>
+            </th>
+            <th>
+                <span>Cmcpro CND URL</span>
+            </th>
+            <th>
+                <span>Alt text</span>
+            </th>
+            <th>
+                <span>Image Role</span>
+            </th>
+            <th>
+                <span>Image Url</span>
+            </th>
+            <th>
+                <span>Action</span>
+            </th>
+        </tr>
+    </thead>
+    <tbody class="tbody_dynamic"></tbody>
+</table>
+
+<div id="popup-modal" style="display:none;">
+    <div id="compactViewContainer"></div>
+</div>
+<input type="hidden" id="p_eid" value="<?= $escaper->escapeHtml($entity_id); ?>">
+<input type="hidden" id="ajax_baseurl" value="<?= $escaper->escapeUrl($get_base_url . 'canto/index'); ?>">
+<input type="hidden" id="meta_baseurl" value="<?= $escaper->escapeUrl(
+    $get_base_url . 'canto/cantochanges/index'
+); ?>">
+
+<input type="hidden" id="form_keys" value="<?= $escaper->escapeHtml($block->getFormKey()); ?>">
+
+<script>
+    var drag_img = "<?= $escaper->escapeHtml($block->getDrag()); ?>";
+    var delete_icon = "<?= $escaper->escapeHtml($block->getDelete()); ?>";
+    var attr = <?= /* @noEscape */ $block->getJson($attr); ?>;
+    var all_mg_roles = <?= /* @noEscape */ $block->getJson($all_magento_roles) ?>;
+    var img_details_old = []; 
+    var past_canto_image_videos=[];
+    var past_item_array = [];
+    var past_item_role_array = [];
+    var import_image_url = '<?= $escaper->escapeUrl($block->getAjaxImportUrl()) ?>';
+    var add_temp_data = '<?= $escaper->escapeUrl($block->getAjaxUrl()) ?>';
+    var configuration_domain = '<?= $escaper->escapeHtml($configuration_domain); ?>';
+    var cur_product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+    var cur_sku = "<?= $escaper->escapeHtml($sku); ?>";
+    var canto_img_n = '<?= $escaper->escapeHtml($canto_image); ?>';
+    var canto_content_page = '<?= $escaper->escapeJs(
+        $block->getViewFileUrl('DamConsultants_Cmcpro::cantoAssets/cantoContent.html')
+    ) ?>';
+    
+    jQuery(document).ready(function(){
+        jQuery("#import_image_canto").appendTo(
+                jQuery('.product_form_product_form_canto_url_modal').find('div .page-actions')
+            );
+    });
+    jQuery(document).on('click','.canto_url button',function(){
+        var old_selected_canto_images = [];
+        var img_details = [];
+        past_item_array = [];
+        past_item_role_array = [];
+        /** extract old video format for new format */
+        var old_canto_video = jQuery('textarea[name="product[canto_videos]"]').val();
+        if(old_canto_video)
+        {
+            if(old_canto_video.trim() != ""){
+                var total_old_format_video = old_canto_video.split(" \n");
+                if(total_old_format_video.length > 0){
+                  
+                    jQuery.each(total_old_format_video,function(kk,val){
+                        if(val.trim() != ""){
+                            var old_item_extract = val.split("@@");
+                           
+                            var extract_video_url = old_item_extract[0].split("?");
+
+                            var item_url = extract_video_url[0];
+                            var thum_url = old_item_extract[1];
+
+                            var video_details = {
+                                "item_url": item_url.trim(),
+                                "image_role": [],
+                                "item_type" : 'VIDEO',
+                                "thum_url" : thum_url.trim()
+                            };
+                            old_selected_canto_images.push(video_details);
+                        }
+                    });
+                }
+            }
+        }
+        /** extract old image format for new format */
+        var old_canto_image = jQuery('textarea[name="product[canto_multi_img]"]').val();
+        
+        if(old_canto_image.trim() != ""){
+            past_canto_image_videos = jQuery('textarea[name="product[canto_multi_img]"]').val();
+            const old_img_obj = JSON.parse(past_canto_image_videos);
+            jQuery.each(old_img_obj,function(kk,val){
+                
+                var item_url_new = "";
+                var imag_url_val = val.item_url;
+                var aws_word = "X-Amz-SignedHeaders";
+                var search_result = imag_url_val.indexOf(aws_word);
+
+                if(search_result > -1){
+                    image_url_explode1 = imag_url_val.split("?");
+                    item_url_new = image_url_explode1[0];
+                }else{
+                    item_url_new = val.item_url;
+                }
+
+                past_item_array.push(item_url_new);
+                past_item_role_array.push(val.image_role);
+            });
+            
+            var total_old_format_image = old_canto_image.split(" \n");
+            
+            if(total_old_format_image.length > 0){
+                jQuery.each(total_old_format_image,function(kk,val){
+                    if(val.trim() != ""){
+                        var images_details = {
+                            "item_url": val.trim(),
+                            "image_role": [],
+                            "item_type" : 'IMAGE',
+                            "thum_url" : val.trim()
+                        };
+                        
+                        old_selected_canto_images.push(images_details);
+                    }
+                });
+            }    
+        }
+     
+
+        var old_selected_images = jQuery('textarea[name="product[canto_multi_img]"]').val();
+        
+        if(old_selected_images.trim() != "" || old_canto_video.trim() != ""){
+            if(((x)=>{try{JSON.parse(x);return true;}catch(e){return false}})(old_selected_images))
+            {
+            }else{
+                old_selected_images = JSON.stringify(old_selected_canto_images);
+            }
+            set_selected_images(old_selected_images);
+        }else{
+            jQuery('.dynamic-rows').find('.tbody_dynamic').html("");
+        }
+    });
+    function set_selected_images(old_selected_images,){
+        var selected_images = JSON.parse(old_selected_images);
+        var item_length = selected_images.length;
+        var content = '';
+        selected_images.sort(function(a, b) {
+            return a.is_order - b.is_order;
+        });
+        jQuery.each(selected_images, function( i, img_data ){
+
+            var selected_role = img_data.image_role;
+            var select_item_type = img_data.item_type;
+            var is_order = img_data.is_order
+            var canto_media_id = "";
+            if(typeof img_data.canto_md_id != "undefined"){
+                canto_media_id = img_data.canto_md_id;
+            }
+
+            var old_img_altText = img_data.alt_text;
+            var old_img_altText_new = "";
+            if(img_data.item_type == 'IMAGE') {
+                old_img_altText_new = old_img_altText.replace(/"/g, '');
+            } 
+            if(typeof old_img_altText == "undefined"){
+                old_img_altText = "";
+            }
+
+            var item_thum_url = img_data.thum_url;
+            var original_item_url = img_data.item_url;
+            var check_is_imported = img_data.is_import;
+            var check_is_order = img_data.is_order;
+            content += '<tr style="background: #efefef;"><td>'
+            content += '<img src ="'+drag_img+'"></td><td>'
+            content += '<input class="url canto_selected_images" type="text"'+
+                        'data-cantoid="'+canto_media_id+'"'+
+                        'data-isimport="'+check_is_imported+'"'+
+                        'data-isorder="'+check_is_order+'"'+
+                        'data-index="'+i+'" id="textboxId_'+i+'" data-imgType="'+select_item_type+'"'+
+                        'data-thumUrl="'+item_thum_url+'" value="'+original_item_url+'">'
+            content += '</td>'
+
+            if(select_item_type == "IMAGE") {
+                content += '<td><input class="url canto_selected_images_alttext" type="text"' +
+                    'data-index="' + i + '" id="alttext_' + i + '" data-imgType="' + select_item_type + '"' +
+                    'value="' + old_img_altText_new + '">'
+            }else{
+                content += '<td></td>'
+            }
+
+            content += '<td>';
+            if(select_item_type == "IMAGE") {
+            content += '<select name="image_rol"  size="5" class="image_role_'+i+'" multiple disabled>';
+            
+            jQuery.each(attr, function( k, attr_val ){
+                var selected = "";
+                if(jQuery.inArray(attr_val.code, selected_role) > -1) {
+                    selected    =  'selected';
+                }
+                content += '<option value="'+attr_val.code+'" '+selected+'>'+attr_val.label+'</option>';
+            })
+            content +=    '</select></td>'
+            
+            
+                content +=    '<td><img src ="'+original_item_url+'" id="image_'+i+'" height="100" width="100"></td>'
+            }else{
+                content += '<td><video width="100" height="100" controls>'+
+                            '<source src="'+ original_item_url +'" type="video/mp4" id="video_'+i+'">'+
+                            '</video></td>'
+            }
+
+            content += '<td><a href="#" class="btnDelete_'+i+'">'+
+                        '<img src ="'+ delete_icon +'" height="25" width="25"></a>'+
+                        '</td></tr>';
+
+            jQuery("#sortable").on('click','.btnDelete_'+i,function(){
+                    var confirmation_result = confirm("Are you sure you want to delete?");
+                    if(confirmation_result){
+                        jQuery(this).closest('tr').remove();
+                        
+                    }
+             });
+            
+        });
+        jQuery('.dynamic-rows').find('.tbody_dynamic').html(content);
+         
+    }
+    jQuery('body').trigger('contentUpdated');
+    require([
+            'jquery',
+            'Magento_Ui/js/modal/modal',
+            'cantoUniversalConnector'
+        ],
+        function($, modal) {
+            
+            jQuery("#external_image").appendTo(
+                jQuery('.product_form_product_form_canto_url_modal').find('div .page-actions')
+                );
+           
+            var AjaxUrl = jQuery("#ajax_baseurl").val();
+            var syncMetaUrl = jQuery("#meta_baseurl").val();
+            var form_keys = jQuery("#form_keys").val();
+            
+            jQuery("body").trigger("contentUpdated");
+            var canto_selected_assets = {};
+            modal({
+                type: "popup",
+                responsive: true,
+                innerScroll: true,
+                title: "Selected Cmcpro Assets",
+                buttons: [{
+                    text: $.mage.__("Sync Selected Assets"),
+                    class: "action-primary",
+                    click: function() {
+                        var canto_new_data_array = [];
+                        var role_added = $('.tbody_dynamic select[class^="image_role_"] option:selected').length > 0;
+
+                        $("#compactViewContainer .image_types:checked").each(function() {
+                            var selected = canto_selected_assets[$(this).attr("data-id")];
+                            var asset = selected.asset;
+
+                            if (asset.scheme == "image") {
+                                var roles = role_added ? [] : all_mg_roles;
+                                role_added = true;
+                                canto_new_data_array.push({
+                                    "b_item_url" : $(this).attr("data-url"),
+                                    "b_alt_text" : asset.altText || "",
+                                    "b_image_role" : roles.join(","),
+                                    "b_img_type" : "IMAGE",
+                                    "b_thum_url" : asset.directUrlPreview,
+                                    "media_id" : asset.id
+                                });
+                            } else {
+                                canto_new_data_array.push({
+                                    "b_item_url" : $(this).attr("data-url"),
+                                    "b_alt_text" : "",
+                                    "b_image_role" : "",
+                                    "b_img_type" : "VIDEO",
+                                    "b_thum_url" : asset.directUrlPreview,
+                                    "media_id" : asset.id
+                                });
+                            }
+                        });
+
+                        if (canto_new_data_array.length > 0) {
+                            add_canto_gallery_item(canto_new_data_array);
+                            this.closeModal();
+                        } else {
+                            $(".success-msg-sync").hide();
+                            $(".error-msg-sync").show();
+                            $(".error-msg-sync").html("Sorry, you not selected any type ?");
+                            setTimeout(function() {
+                                $('.error-msg-sync').delay(5000).fadeOut('slow');
+                            }, 5000);
+                        }
+                    }
+                }]
+            }, $("#popup-modal"));
+
+            var canto_gallery_options = {
+                env: configuration_domain.replace(/^https?:\/\//, "").split(".").slice(1).join("."),
+                extensions: "jpg;JPG;jpeg;JPEG;png;PNG;gif;GIF;webp;WEBP;mp4;MP4;mov;MOV;webm;WEBM",
+                contentPage: canto_content_page
+            };
+            var canto_gallery_callback = function(id, assetList) {
+                var type_design = '<div class="main-part canto-imgbox-div"><div class="middle-content">';
+                canto_selected_assets = {};
+
+                $.each(assetList || [], function(index, asset) {
+                    if (asset.scheme != "image" && asset.scheme != "video") {
+                        return;
+                    }
+                    var asset_url = asset.url || {};
+                    asset.directUrlPreview = asset_url.directUrlPreview || asset.directUrlPreview;
+                    asset.directUrlOriginal = asset_url.directUrlOriginal || asset.directUrlOriginal;
+                    asset.directUrlPreviewPlay = asset_url.directUrlPreviewPlay || asset.directUrlPreviewPlay;
+                    canto_selected_assets[asset.id] = {asset: asset};
+
+                    var width = parseInt(asset.width, 10) || 0;
+                    var height = parseInt(asset.height, 10) || 0;
+                    var scale = Math.min(1, 800 / Math.max(width, height, 1));
+                    var asset_types = [];
+                    if (asset.scheme == "image") {
+                        asset_types.push({
+                            name: "Preview",
+                            url: asset.directUrlPreview,
+                            size: Math.round(width * scale) + "x" + Math.round(height * scale)
+                        });
+                        asset_types.push({
+                            name: "Original",
+                            url: asset.directUrlOriginal,
+                            size: width + "x" + height
+                        });
+                    } else {
+                        asset_types.push({
+                            name: "Video",
+                            url: asset.directUrlPreviewPlay || asset.directUrlOriginal,
+                            size: width + "x" + height
+                        });
+                    }
+
+                    type_design += '<h3 class="canto-asset-title">' + $("<div>").text(asset.name || asset.id).html() +
+                        ' <span>(' + asset.id + ')</span> <em>' + asset.scheme.toUpperCase() + '</em></h3>' +
+                        '<div class="main-one image-boxs">';
+                    $.each(asset_types, function(k, asset_type) {
+                        var input_id = 'image_type_' + asset.id + '_' + k;
+                        type_design += '<div class="m-box">' +
+                            '<div class="m-img"><img src="' + asset.directUrlPreview + '"></div>' +
+                            '<div class="m-content">' +
+                            '<input type="checkbox" class="image_types" id="' + input_id + '"' +
+                            ' data-id="' + asset.id + '" data-url="' + asset_type.url + '">' +
+                            '<label for="' + input_id + '">' + asset_type.name +
+                            (width > 0 ? ' ( Size: ' + asset_type.size + ')' : '') +
+                            '</label>' +
+                            '</div>' +
+                            '</div>';
+                    });
+                    type_design += '</div>';
+                });
+                type_design += '</div></div>';
+
+                if ($.isEmptyObject(canto_selected_assets)) {
+                    $(".success-msg-sync").hide();
+                    $(".error-msg-sync").show();
+                    $(".error-msg-sync").html("Please select an image or video.");
+                    setTimeout(function() {
+                        $('.error-msg-sync').delay(5000).fadeOut('slow');
+                    }, 5000);
+                    return;
+                }
+                $("#compactViewContainer").html(type_design);
+                $("#popup-modal").modal("openModal");
+            };
+            $.cantoUC(canto_gallery_options, canto_gallery_callback);
+            jQuery("#external_image").on("click", function() {
+                $.cantoUC(canto_gallery_options, canto_gallery_callback);
+            });
+
+            function add_canto_gallery_item(data_item) {
+                
+                var old_selected_length = jQuery('.tbody_dynamic tr').length;
+                let item_length = data_item.length;
+                
+                var i = 0;
+                if(old_selected_length > 0){
+                    i = old_selected_length;
+                    item_length = old_selected_length + item_length;
+                }
+                
+                var k = 0;
+                var content = "";
+                for(i;i < item_length; i++)
+                {
+                    var input_field_val = data_item.shift();
+                    var item_v_url = input_field_val.b_item_url;
+                    var item_alt_text = input_field_val.b_alt_text;
+                    let item_alt_text_new = item_alt_text.replace(/"/g, '');
+                    var item_image_role = input_field_val.b_image_role;
+                    var select_item_type = input_field_val.b_img_type;
+                    var item_thum_url = input_field_val.b_thum_url;
+
+                    var canto_media_id = "";
+                    if(typeof input_field_val.media_id != "undefined"){
+                        canto_media_id = input_field_val.media_id;
+                    }
+                    
+
+                    var selected_role = []
+                    if(item_image_role.length > 0){
+                        selected_role = item_image_role.split(",");
+                    }
+                    
+                    
+                    content = '<tr style="background: #efefef;" data-index="'+i+'"><td>'
+                    content += '<img src ="'+drag_img+'"></td><td>'
+                    content += '<input class="url canto_selected_images"'+
+                                'type="text" data-index="'+i+'"'+
+                                'data-cantoid="'+canto_media_id+'"'+
+                                'data-imgType="'+select_item_type+'"'+
+                                'data-thumUrl="'+item_thum_url+'"'+
+                                'id="textboxId_'+i+'"'+
+                                'value="'+item_v_url+'">'
+                    content += '</td>'
+
+                    if(select_item_type == "IMAGE") {
+                        content += '<td><input class="url canto_selected_images_alttext" type="text"' +
+                            'data-index="' + i + '" id="alttext_' + i + '" data-imgType="' + select_item_type + '"' +
+                            'value="' + item_alt_text_new + '">'
+                    }else{
+                        content += '<td></td>'
+                    }
+
+                    content += '<td>'
+                    if(select_item_type == "IMAGE"){
+                    content += '<select name="image_rol"  size="5" class="image_role_'+i+'" multiple disabled>'
+                        jQuery.each(attr, function( k, attr_val ){
+                            var selected = "";
+                            if(jQuery.inArray(attr_val.code, selected_role) > -1) {
+                                selected    =  'selected';
+                            }
+                            content += '<option value="'+attr_val.code+'" '+selected+'>'+attr_val.label+'</option>';
+                        })
+                        content +=    '</select></td>'
+
+                        
+                            content +='<td><img src ="'+item_v_url+'" id="image_'+i+'" height="100" width="100"></td>'
+                        }else{
+                            content += '<td><video width="100" height="100" controls poster="'+item_thum_url+'">'+
+                                        '<source src="'+ item_v_url +'" type="video/mp4" id="video_'+i+'">'+
+                                        '</video></td>'
+                            
+                        }
+                    
+                    content +='<td><a href="#" class="btnDelete_'+i+'">'+
+                                '<img src ="'+delete_icon+'" height="25" width="25">'+
+                                '</a></td></tr>';
+                    jQuery("#sortable").on('click','.btnDelete_'+i,function(){
+                           jQuery(this).closest('tr').remove();
+                     });
+                    jQuery('.dynamic-rows').find('.tbody_dynamic').append(content);
+                }
+            }
+            const equalsCheck = (a, b) => {
+                return JSON.stringify(a) === JSON.stringify(b);
+            }
+            jQuery(".save_image").on('click',function(){
+                var all_selected_images = [];
+                var formKey = FORM_KEY;
+                jQuery('.canto_selected_images').each(function(i){
+                    var select_img = jQuery(this).val();
+                    var item_index = jQuery(this).attr("data-index");
+                    var item_alt_text = jQuery("#alttext_"+item_index).val();
+                    var item_img_type = jQuery(this).attr("data-imgType");
+                    var item_thum_url = jQuery(this).attr("data-thumUrl");
+                    var is_imported = jQuery(this).attr("data-isimport");
+                    var item_media_id = jQuery(this).attr("data-cantoid");
+                    var is_order = jQuery(this).attr("data-isorder");
+                    var n_image_role = jQuery('.image_role_'+item_index).val();
+                    
+                    /* this is new code for update unique role for image */                    
+                    if(all_selected_images.length > 0){
+                        jQuery.each (all_selected_images, function (indexes, o_imgs){
+                            if(o_imgs.item_type == "IMAGE"){
+                                var diff = jQuery(o_imgs.image_role).not(n_image_role).get();
+                                all_selected_images[indexes].image_role = diff;
+                            }else{
+                                all_selected_images[indexes].image_role = [];
+                            }
+                        });
+                    }
+                    
+                    var images_details = {
+                        "item_url":select_img,
+                        "alt_text": item_alt_text,
+                        "image_role": n_image_role,
+                        "item_type" : item_img_type,
+                        "thum_url" : item_thum_url,
+                        "canto_md_id": item_media_id,
+                        "is_import" : is_imported,
+                        "is_order" : is_order
+                    };
+                    all_selected_images.push(images_details);
+                });
+                
+               
+                var new_final_array = [];
+                
+                if(all_selected_images.length > 0){
+                    
+                    jQuery.each(all_selected_images,function(k,v){
+                        
+                        var imag_url_val = v.item_url;
+                        var new_item_roles = v.image_role;
+                        var origi_url = imag_url_val;
+
+                        var image_url_explode = "";
+                        var img_media_id = v.canto_md_id;
+                        var image_url_explode1 = [];
+                        var aws_word = "X-Amz-SignedHeaders";
+                        var search_result = imag_url_val.indexOf(aws_word);
+                        if(search_result > -1){
+                            image_url_explode1 = imag_url_val.split("?");
+                            origi_url = image_url_explode1[0];
+                        }
+
+                        if(jQuery.inArray(origi_url, past_item_array) > -1){
+                            
+                            image_url_explode = origi_url.split("/");
+                            
+                            /*
+                            img_media_id = image_url_explode[4];
+                            if(search_result > -1){
+                                img_media_id = image_url_explode[4];
+                            }else{
+                                img_media_id = image_url_explode[5];
+                            }
+                            */
+
+                            if (v.item_type == 'IMAGE') {
+                                let match_index = past_item_array.indexOf(origi_url);
+                                var check_old_item_role = past_item_role_array[match_index];
+                                var count_old_array_role = check_old_item_role.length;
+                                var count_new_array_role = new_item_roles.length;
+                                var old_item_role = "original";
+                                if (count_old_array_role > 0) {
+                                    old_item_role = check_old_item_role[0];
+                                }
+                                if (count_old_array_role == count_new_array_role) {
+                                    if (check_old_item_role[0] == new_item_roles[0]) {
+                                        /* do nothing */
+                                    } else {
+                                        var new_changes = {
+                                            "role" : new_item_roles[0],
+                                            "image_url" : imag_url_val,
+                                            "item_key" : img_media_id,
+                                            "old_role_name": old_item_role,
+                                            "type"  : 1
+                                        }
+                                        new_final_array[k] = new_changes;
+                                    }
+                                } else {
+                                    if (count_new_array_role > 0) {
+                                        var new_changes = {
+                                            "role" : new_item_roles[0],
+                                            "image_url" : imag_url_val,
+                                            "item_key" : img_media_id,
+                                            "old_role_name": old_item_role,
+                                            "type"  : 2
+                                        }
+                                        new_final_array[k] = new_changes;
+                                    } else {
+                                        var new_changes = {
+                                            "role" : "original",
+                                            "image_url" : imag_url_val,
+                                            "item_key" : img_media_id,
+                                            "old_role_name": old_item_role,
+                                            "type"  : 3
+                                        }
+                                        new_final_array[k] = new_changes;
+                                    }
+                                }
+                            }
+                        } 
+                    });
+                    if(new_final_array.length > 0){
+                        var new_value_obj = JSON.stringify(new_final_array);
+                        
+                        var bdomain = localStorage.getItem("cvad");
+                        if (typeof bdomain == "undefined" || bdomain == null || bdomain == "") {
+                            localStorage.setItem("cvad", configuration_domain); 
+                            bdomain = configuration_domain;                               
+                        }
+                        /*jQuery.ajax({
+                            showLoader: true,
+                            url: syncMetaUrl,
+                            type: "POST",
+                            data: {
+                                bdomain: bdomain,
+                                new_valu_array: new_value_obj,
+                                form_key: form_keys
+                            },
+                            dataType: "json",
+                        }).done(function(data) { 
+                            if(data.status == 1){
+                                jQuery.each(all_selected_images,function(k,v){
+                                    if(typeof data.data[k] != "undefined"){
+                                        var updated_data_details = data.data[k];
+                                        if(typeof updated_data_details.type != "undefined"){
+                                            //change dowload link to public link by kuldip-theisens team
+                                            all_selected_images[k].item_url = updated_data_details.public_url;
+                                            all_selected_images[k].thum_url = updated_data_details.public_url;
+                                        }
+                                    }
+                                });
+                            } */
+
+                            var myJsonString = JSON.stringify(all_selected_images);
+                            jQuery('textarea[name="product[canto_multi_img]"]').val(myJsonString);
+                            jQuery('textarea[name="product[canto_videos]"]').val("");
+                            /*document.cookie = "canto_image=" + myJsonString + "; path=/;";*/
+                            var image_coockie_id = 0;
+                            try{
+                                image_coockie_id = Cookies.get('image_coockie_id');
+                            }catch(err){
+                                document.cookie = "image_coockie_id=" + image_coockie_id + "; path=/;";
+                            }
+                            var product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+                            $.ajax({
+                                url: add_temp_data,
+                                showLoader: true,
+                                data: {
+                                    product_id: product_id,
+                                    image:myJsonString,
+                                    image_coockie_id:image_coockie_id
+                                },
+                                success: function (res) {
+                                    /* success data*/
+                                },
+                            });
+                        //});
+                    } else {
+                        if (all_selected_images != '') {
+                            var myJsonString = JSON.stringify(all_selected_images);
+                            jQuery('textarea[name="product[canto_multi_img]"]').val(myJsonString);
+                        } else {
+                            jQuery('textarea[name="product[canto_multi_img]"]').val("");
+                        }
+                    
+                        jQuery('textarea[name="product[canto_videos]"]').val("");
+                        /*document.cookie = "canto_image=" + myJsonString + "; path=/;";*/
+                        var image_coockie_id = 0;
+                        try{
+                            image_coockie_id = Cookies.get('image_coockie_id');
+                        }catch(err){
+                            document.cookie = "image_coockie_id=" + image_coockie_id + "; path=/;";
+                        }
+                        var product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+                        $.ajax({
+                            url: add_temp_data,
+                            showLoader: true,
+                            data: {
+                                product_id: product_id,
+                                image:myJsonString,
+                                image_coockie_id:image_coockie_id
+                            },
+                            success: function (res) {
+                                /* success data*/
+                            },
+                        });
+                    }
+                }else{
+                    if (all_selected_images != '') {
+                        var myJsonString = JSON.stringify(all_selected_images);
+                        jQuery('textarea[name="product[canto_multi_img]"]').val(myJsonString);
+                    } else {
+                        jQuery('textarea[name="product[canto_multi_img]"]').val("");
+                    }
+                
+                    jQuery('textarea[name="product[canto_videos]"]').val("");
+                    /*document.cookie = "canto_image=" + myJsonString + "; path=/;";*/
+                    var image_coockie_id = 0;
+                    try{
+                        image_coockie_id = Cookies.get('image_coockie_id');
+                    }catch(err){
+                        document.cookie = "image_coockie_id=" + image_coockie_id + "; path=/;";
+                    }
+                    var product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+                    $.ajax({
+                        url: add_temp_data,
+                        showLoader: true,
+                        data: {
+                            product_id: product_id,
+                            image:myJsonString,
+                            image_coockie_id:image_coockie_id,
+                            form_key: formKey
+                        },
+                        success: function (res) {
+                            /* success data*/
+                        },
+                    });
+                }
+        });
+        jQuery('#import_image_canto').click(function () {
+            var all_selected_images = [];
+            var formKey = FORM_KEY;
+            jQuery('.canto_selected_images').each(function(i){
+                var select_img = jQuery(this).val();
+                var item_index = jQuery(this).attr("data-index");
+                var item_alt_text = jQuery("#alttext_"+item_index).val();
+                var item_img_type = jQuery(this).attr("data-imgType");
+                var item_thum_url = jQuery(this).attr("data-thumUrl");
+                var is_imported = jQuery(this).attr("data-isimport");
+                var item_media_id = jQuery(this).attr("data-cantoid");
+
+                var n_image_role = jQuery('.image_role_'+item_index).val();
+                
+                /* this is new code for update unique role for image */                    
+                if(all_selected_images.length > 0){
+                    jQuery.each (all_selected_images, function (indexes, o_imgs){
+                        if(o_imgs.item_type == "IMAGE"){
+                            var diff = jQuery(o_imgs.image_role).not(n_image_role).get();
+                            all_selected_images[indexes].image_role = diff;
+                        }else{
+                            all_selected_images[indexes].image_role = [];
+                        }
+                    });
+                }
+                
+                var images_details = {
+                    "item_url":select_img,
+                    "alt_text": item_alt_text,
+                    "image_role": n_image_role,
+                    "item_type" : item_img_type,
+                    "thum_url" : item_thum_url,
+                    "canto_md_id": item_media_id,
+                    "is_import" : is_imported
+                };
+                all_selected_images.push(images_details);
+            });
+            if (all_selected_images.length > 0) {
+                var myJsonString = JSON.stringify(all_selected_images);
+                $.ajax({
+                    url: import_image_url,
+                    showLoader: true,
+                    dataType: 'json',
+                    data: {
+                        product_id: cur_product_id,
+                        canto_in:canto_img_n,
+                        image:myJsonString,
+                        sku:cur_sku,
+                        form_key: formKey
+                    },
+                    success: function (res) {
+                        if(res.status == 1){
+                            var image_new_json = res.data;
+                            $.each(image_new_json,function(i,v){
+                                $("#textboxId_"+i).attr("data-isimport",v.is_import);
+                            });
+                        }
+                        $(".success-msg-sync").show();
+                        $(".error-msg-sync").hide();
+                        $(".success-msg-sync").html("Image Import in Folder Successfully...!");
+                        setTimeout(function () { 
+                            $('.success-msg-sync').delay(5000).fadeOut('slow');
+                        },5000);
+                    },
+                });
+            } else {
+                var myJsonString = "";
+            }
+        });
+
+            jQuery("#sortable tbody").sortable({
+                cursor: "move",
+                placeholder: "sortable-placeholder",
+                helper: function(e, tr)
+                {
+                    var $originals = tr.children();
+                    var $helper = tr.clone();
+                    $helper.children().each(function(index)
+                    {
+                    jQuery(this).width($originals.eq(index).width());
+                    });
+                    return $helper;
+                }
+            }).disableSelection();
+            
+            function old_new_image(img){
+                var selected_images = JSON.parse(img);
+            }
+
+        });
+</script>

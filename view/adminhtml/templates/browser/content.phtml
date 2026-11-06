@@ -1,0 +1,247 @@
+<?php
+
+/**
+ * Copyright © Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
+ */
+
+/** @var $block \Magento\Cms\Block\Adminhtml\Wysiwyg\Images\Content */
+?>
+
+<div class="media-gallery-modal" 
+    data-mage-init='{"mediabrowser": <?= $escaper->escapeHtml($block->getFilebrowserSetupObject()) ?>}'>
+    <div class="page-main-actions">
+        <div class="page-actions">
+            <div class="page-actions-inner">
+                <div class="page-action-buttons">
+                    <?= $block->getButtonsHtml() ?>
+                    <button type="button" name="canto" id="canto" class="canto-pickup-img-btn">Import Cmcpro Image</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="side-col"><?= $block->getChildHtml('wysiwyg_images.tree') ?></div>
+    <div class="main-col">
+        <div id="error-message" data-action="show-error"></div>
+        <div id="contents-uploader" class="contents-uploader">
+            <?= $block->getChildHtml('wysiwyg_images.uploader') ?>
+        </div>
+        <div id="contents"></div>
+        <div id="canto-compactview"></div>
+        <div id="importedAssets"></div>
+        <input type="hidden" name="form_key" value="<?= $escaper->escapeHtml($block->getFormKey()); ?>" />
+    </div>
+</div>
+
+<div id="popup-modal-content" style="display:none;">
+    <div id="compactViewContainer_content"></div>
+</div>
+<input type="hidden" id="ajax_baseurl" value="<?= $escaper->escapeUrl($block->getBaseUrl() . 'canto/index'); ?>">
+<input type="hidden" id="ajax_addtofolder" value="<?= $escaper->escapeUrl(
+    $block->getBaseUrl().'canto/cantoindex'
+);?>" >
+<input type="hidden" id="form_keys" value="<?= $escaper->escapeHtml($block->getFormKey()); ?>">
+
+
+<script>
+require([
+    'jquery',
+    'Magento_Ui/js/modal/modal',
+    'cantoUniversalConnector'
+], function ($, modal) {
+
+    var cantoConfig = window.cantoUcConfig || {};
+
+    modal({
+        type: "popup",
+        responsive: true,
+        innerScroll: true,
+        title: "Selected Cmcpro Assets",
+        buttons: [{
+            text: $.mage.__("Continue"),
+            class: "action-primary",
+            click: function () {
+                var database_array = [];
+
+                $("#compactViewContainer_content .image_types:checked").each(function () {
+                    database_array.push($(this).attr("data-url"));
+                });
+
+                if (database_array.length > 0) {
+                    addtodirectory(database_array);
+                    this.closeModal();
+                } else {
+                    alert("Sorry, you not selected any type ?");
+                }
+            }
+        }]
+    }, $("#popup-modal-content"));
+
+    var canto_import_callback = function (id, assetList) {
+        var type_design = '<div class="main-part canto-imgbox-div"><div class="middle-content">';
+
+        $.each(assetList || [], function (index, asset) {
+            if (asset.scheme != "image") {
+                return;
+            }
+            var asset_url = asset.url || {};
+            var preview_url = asset_url.directUrlPreview || asset.directUrlPreview;
+            var original_url = asset_url.directUrlOriginal || asset.directUrlOriginal;
+            var width = parseInt(asset.width, 10) || 0;
+            var height = parseInt(asset.height, 10) || 0;
+            var scale = Math.min(1, 800 / Math.max(width, height, 1));
+            var file_name = asset.name || asset.id;
+            var asset_types = [{
+                name: "Preview",
+                url: preview_url + (preview_url.indexOf("?") > -1 ? "&" : "?") +
+                    "magento_name=" + encodeURIComponent("preview-" + file_name),
+                size: Math.round(width * scale) + "x" + Math.round(height * scale)
+            }, {
+                name: "Original",
+                url: original_url + (original_url.indexOf("?") > -1 ? "&" : "?") +
+                    "magento_name=" + encodeURIComponent(file_name),
+                size: width + "x" + height
+            }];
+
+            type_design += '<h3 class="canto-asset-title">' + $("<div>").text(file_name).html() +
+                ' <span>(' + asset.id + ')</span> <em>IMAGE</em></h3>' +
+                '<div class="main-one image-boxs">';
+            $.each(asset_types, function (k, asset_type) {
+                var input_id = 'canto_import_' + asset.id + '_' + k;
+                type_design += '<div class="m-box">' +
+                    '<div class="m-img"><img src="' + preview_url + '"></div>' +
+                    '<div class="m-content">' +
+                    '<input type="checkbox" class="image_types" id="' + input_id + '"' +
+                    ' data-url="' + asset_type.url + '">' +
+                    '<label for="' + input_id + '">' + asset_type.name +
+                    (width > 0 ? ' ( Size: ' + asset_type.size + ')' : '') +
+                    '</label>' +
+                    '</div>' +
+                    '</div>';
+            });
+            type_design += '</div>';
+        });
+        type_design += '</div></div>';
+
+        $("#compactViewContainer_content").html(type_design);
+        $("#popup-modal-content").modal("openModal");
+    };
+
+    var canto_import_options = {
+        env: cantoConfig.env,
+        extensions: "jpg;JPG;jpeg;JPEG;png;PNG;gif;GIF;webp;WEBP",
+        scheme: "image",
+        contentPage: cantoConfig.contentPage
+    };
+    $.cantoUC(canto_import_options, canto_import_callback);
+
+    $('#canto').on('click', function () {
+        $.cantoUC(canto_import_options, canto_import_callback);
+    });
+
+    /**
+     * ADD TO DIRECTORY
+     */
+    function addtodirectory(img_data) {
+
+        console.log("add dir");
+        console.log(img_data);
+
+        var callurl = $("#ajax_addtofolder").val();
+
+        var form_keys = $("#form_keys").val();
+
+        var dir_path = "canto";
+
+        if (img_data != "") {
+
+            $.ajax({
+                showLoader: true,
+                url: callurl,
+                type: "POST",
+
+                data: {
+                    img_data: img_data,
+                    form_key: form_keys,
+                    dir_path: dir_path
+                },
+
+                dataType: "json",
+
+            }).done(function (data) {
+
+                var res = data;
+
+                console.log(data);
+
+                if (res.status == 1) {
+
+                    if (
+                        jQuery(
+                            'label[data-force_static_path="1"][data-bind*="openMediaBrowserDialog"]'
+                        ).length > 0
+                    ) {
+
+                        console.log("IF");
+
+                        jQuery(
+                            'label[data-force_static_path="1"][data-bind*="openMediaBrowserDialog"]'
+                        ).trigger('click');
+
+                    } else {
+
+                        console.log("ELSE");
+
+                        jQuery(
+                            'button.scalable.action-add-image.plugin'
+                        ).trigger('click');
+                    }
+
+                    var successMessage =
+                        '<div class="message message-success success">' +
+                        '<div data-ui-id="messages-message-success">' +
+                        'Assets have been successfully uploaded!' +
+                        '</div>' +
+                        '</div>';
+
+                    $('ul.messages').append(successMessage);
+
+                    $('ul.messages')
+                        .find('.success')
+                        .last()
+                        .hide()
+                        .fadeIn();
+
+                    setTimeout(function () {
+
+                        $('ul.messages')
+                            .find('.success')
+                            .fadeOut(function () {
+
+                                $(this).remove();
+                            });
+
+                    }, 5000);
+
+                    return true;
+
+                } else {
+
+                    alert(res.message);
+
+                    return false;
+                }
+            });
+
+        } else {
+
+            alert(
+                "Something went wrong. Please reload the page and try again."
+            );
+
+            return false;
+        }
+    }
+
+});
+</script>

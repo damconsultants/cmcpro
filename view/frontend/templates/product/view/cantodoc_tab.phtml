@@ -1,0 +1,34 @@
+<?php
+
+$product = $block->getProduct();
+
+$document_text = $product->getData('canto_document');
+
+if (!empty($document_text)) {
+
+    $document_array = json_decode($document_text, true);
+    $html = "";
+    if (is_array($document_array)) {
+        foreach ($document_array as $doc) {
+            if (empty($doc['item_url'])) {
+                continue;
+            }
+            $doc_name = $doc['doc_name'] ?? '';
+            if (empty($doc_name)) {
+                parse_str((string) parse_url($doc['item_url'], PHP_URL_QUERY), $query);
+                $doc_name = $query['name'] ?? basename((string) parse_url($doc['item_url'], PHP_URL_PATH));
+            }
+            $html .= '<li><a href="' . $escaper->escapeUrl($doc['item_url']) . '" target="_blank">'
+                . $escaper->escapeHtml($doc_name) . '</a></li>';
+        }
+    }
+    if (!empty($html)) {
+        ?>
+
+<ul>
+    <?= /* @noEscape */ $html ?>
+</ul>
+        <?php
+    }
+}
+?>

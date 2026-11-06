@@ -1,0 +1,12 @@
+<?php
+$cantoDomain = trim(preg_replace('#^https?://#', '', (string) $block->getData('canto_domain')), '/');
+$cantoEnv = implode('.', array_slice(explode('.', $cantoDomain), 1));
+?>
+<script>
+    window.cantoUcConfig = {
+        env: '<?= $escaper->escapeJs($cantoEnv) ?>',
+        contentPage: '<?= $escaper->escapeJs(
+            $block->getViewFileUrl('DamConsultants_Cmcpro::cantoAssets/cantoContent.html')
+        ) ?>'
+    };
+</script>

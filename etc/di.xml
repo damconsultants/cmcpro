@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+	<preference for="DamConsultants\Cmcpro\Api\CantoMetapropertyInterface" type="DamConsultants\Cmcpro\Model\CantoMetaproperty" />
+    <type name="Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory">
+        <arguments>
+            <argument name="collections" xsi:type="array">
+                <item name="canto_index_listing_data_source" xsi:type="string">DamConsultants\Cmcpro\Model\ResourceModel\Collection\Grid\Collection</item>
+                <item name="canto_index_sync_data_source" xsi:type="string">DamConsultants\Cmcpro\Model\ResourceModel\Collection\Grid\CantoConfigSyncDataCollection</item>
+                <item name="canto_index_replace_data_source" xsi:type="string">DamConsultants\Cmcpro\Model\ResourceModel\Collection\Grid\CantoConfigSyncDataCollection</item>
+				<item name="canto_index_delete_data_source" xsi:type="string">DamConsultants\Cmcpro\Model\ResourceModel\Collection\Grid\CantoDeleteDataCollection</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="DamConsultants\Cmcpro\Model\ResourceModel\Collection\Grid\Collection" type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">canto_data_product</argument>
+            <argument name="resourceModel" xsi:type="string">DamConsultants\Cmcpro\Model\ResourceModel\Canto</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="DamConsultants\Cmcpro\Model\ResourceModel\Collection\Grid\CantoConfigSyncDataCollection" type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">canto_config_sync_data</argument>
+            <argument name="resourceModel" xsi:type="string">DamConsultants\Cmcpro\Model\ResourceModel\CantoConfigSyncData</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="DamConsultants\Cmcpro\Model\ResourceModel\Collection\Grid\CantoAutoReplaceDataCollection" type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">canto_cron_replace_data</argument>
+            <argument name="resourceModel" xsi:type="string">DamConsultants\Cmcpro\Model\ResourceModel\CantoAutoReplaceData</argument>
+        </arguments>
+    </virtualType>
+	<virtualType name="DamConsultants\Cmcpro\Model\ResourceModel\Collection\Grid\CantoDeleteDataCollection" type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">canto_delete_data</argument>
+            <argument name="resourceModel" xsi:type="string">DamConsultants\Cmcpro\Model\ResourceModel\CantoDeleteData</argument>
+        </arguments>
+    </virtualType>
+</config>

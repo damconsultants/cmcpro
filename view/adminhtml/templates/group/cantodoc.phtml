@@ -1,0 +1,395 @@
+<?php
+
+$entity_id = $block->getEntityId();
+if (isset($entity_id) && !empty($entity_id)) {
+    $entity_id = $block->getEntityId();
+} else {
+    $entity_id = 0;
+}
+$storeManager = $block->getMediaBaseUrl();
+
+$product = $block->getCurrentProduct(); //get current product
+$product_id = $product->getId();
+$blockj = $block->getLayout()->createBlock(\Magento\ConfigurableProduct\Block\Adminhtml\Product\Steps\Bulk::class) ;
+$formNameEscaped = $blockj->escapeHtmlAttr($blockj->getFormName());
+
+?>
+
+<style>
+    .success-msg-sync,
+    .error-msg-sync {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 3px 3px 3px 3px;
+    }
+
+    .success-msg-sync {
+        color: #270;
+        background-color: #DFF2BF;
+    }
+
+    .error-msg-sync {
+        color: #D8000C;
+        background-color: #FFBABA;
+    }
+
+    table{
+        display: table;
+        border-collapse: separate;
+        box-sizing: border-box;
+        text-indent: initial;
+        border-spacing: 2px;
+        border-color: grey;
+    }
+    .dynamic-row th{
+        color: #303030;
+        font-size: 1.4rem;
+        font-weight: 600;
+        background-color: #efefef;
+        border: 0;
+        border-bottom: 1px solid #fff;
+        padding: 16px;
+        text-align: left;
+        vertical-align: top;
+    }
+    .admin__control-textarea{
+        height: 135px;
+    }
+    tr {
+        display: table-row;
+        vertical-align: inherit;
+        border-color: inherit;
+    }
+    td, th {
+        padding: 16px;
+        width: 500px;
+    }
+    .url{
+        background-color: #fff;
+        border: 1px solid #adadad;
+        border-radius: 1px;
+        box-shadow: none;
+        color: #303030;
+        font-size: 1.4rem;
+        font-weight: 400;
+        height: 40px;
+        line-height: 1.36;
+        padding: -3.4rem 1rem 0.6rem;
+        transition: border-color .1s linear;
+        vertical-align: baseline;
+        width: 100%;
+    }
+    #external_document{
+        background-color: #eb5202;
+        border-color: #eb5202;
+        color: #ffffff;
+        text-shadow: 1px 1px 0 rgb(0 0 0 / 25%);
+    }
+</style>
+<div class="success-msg-sync" style="display:none;"></div>
+<div class="error-msg-sync" style="display:none;"></div>
+<div class="row">
+    <div class="add-video-button-container">
+        <button type="button" name="external_document" id="external_document">Cmcpro Doc</button>
+    </div>
+</div>
+
+<table class="dynamic-rows-doc" id="sortable">
+    <thead>
+        <tr style="background: #efefef;">
+            <th>
+            </th>
+            <th>
+                <span>Cmcpro Document URL</span>
+            </th>
+            <th>
+                <span>Action</span>
+            </th>
+        </tr>
+    </thead>
+    <tbody class="tbody_dynamic_doc"></tbody>
+</table>
+
+<div id="popup-modal-Doc" style="display:none;">
+    <div id="compactViewContainerDoc"></div>
+</div>
+<input type="hidden" id="p_eid" value="<?= $escaper->escapeHtml($entity_id); ?>">
+<input type="hidden" id="ajax_baseurl" value="<?= $escaper->escapeUrl($block->getBaseUrl() . 'canto/index'); ?>">
+<input type="hidden" id="form_keys" value="<?= $escaper->escapeHtml($block->getFormKey()); ?>">
+
+<script>
+    var drag_img = "<?= $escaper->escapeHtml($block->getDrag()); ?>";
+    var delete_icon = "<?= $escaper->escapeHtml($block->getDelete()); ?>";
+    var add_temp_data = '<?= $escaper->escapeUrl($block->getBaseUrl()."canto/product/adddocdata") ?>';
+    jQuery(document).on('click','.canto_url_doc button',function(){
+        var old_selected_canto_doc = [];
+        
+        /* extract old doc format for new format */
+        var old_canto_doc = jQuery('textarea[name="product[canto_document]"]').val();
+        if(old_canto_doc.trim() != ""){
+            var total_old_format_doc = old_canto_doc.split(" \n");
+            if(total_old_format_doc.length > 0){
+                jQuery.each(total_old_format_doc,function(kk,val){
+                    if(val.trim() != ""){
+                        var old_item_extract = val.split("?");
+                        var item_url = old_item_extract[0];
+
+                        var doc_details = {
+                            "item_url": item_url,
+                            "item_type" : 'DOCUMENT',
+                        };
+                        old_selected_canto_doc.push(doc_details);
+                    }
+                });
+            }    
+        }
+        console.log(old_selected_canto_doc);
+
+        var old_selected_doc = jQuery('textarea[name="product[canto_document]"]').val();
+        console.log(old_canto_doc);
+        if(old_selected_doc.trim() != ""){
+            if(((x)=>{try{JSON.parse(x);return true;}catch(e){return false}})(old_selected_doc))
+            {
+                console.log("valide json");
+            }else{
+
+                old_selected_doc = JSON.stringify(old_selected_canto_doc);
+                console.log(old_selected_doc);
+                console.log("invalide json")
+            }
+            set_selected_images(old_selected_doc);
+        }else{
+            jQuery('.dynamic-rows-doc').find('.tbody_dynamic_doc').html("");
+        }
+    });
+    function set_selected_images(old_selected_images){
+        var selected_images = JSON.parse(old_selected_images);
+        console.log(selected_images);
+        var item_length = selected_images.length;
+        var content = '';
+        jQuery.each(selected_images, function( i, img_data ){
+            var select_item_type = img_data.item_type;
+            var original_item_url = img_data.item_url;
+            
+            content += '<tr style="background: #efefef;"><td>'
+            content += '<img src ="'+drag_img+'"></td><td>'
+            content += '<input class="url canto_selected_doc"'+
+                        'type="text" data-index="'+i+'"'+
+                        'id="textboxId_'+i+'"'+
+                        'data-imgType="'+select_item_type+'"'+
+                        'value="'+original_item_url+'">'
+            content += '</td>'
+            content += '<td><a href="#" class="btnDelete_'+i+'">'+
+                        '<img src ="'+ delete_icon +'" height="25" width="25">'+
+                        '</a></td></tr>';
+            jQuery("#sortable").on('click','.btnDelete_'+i,function(){
+                       jQuery(this).closest('tr').remove();
+             });
+            
+        });
+        jQuery('.dynamic-rows-doc').find('.tbody_dynamic_doc').html(content);
+         
+    }
+    jQuery('body').trigger('contentUpdated');
+    require([
+            'jquery',
+            'Magento_Ui/js/modal/modal',
+            'cantoUniversalConnector'
+        ],
+        function($, modal) {
+            
+            jQuery("#external_document").appendTo(
+                jQuery('.product_form_product_form_canto_doc_modal').find('div .page-actions')
+            );
+            
+            var cantoConfig = window.cantoUcConfig || {};
+            var docicon = "https://img.icons8.com/cotton/2x/regular-document.png";
+
+            jQuery("body").trigger("contentUpdated");
+            modal({
+                type: "popup",
+                responsive: true,
+                innerScroll: true,
+                title: "Selected Cmcpro Assets",
+                buttons: [{
+                    text: $.mage.__("Continue"),
+                    class: "action-primary",
+                    click: function() {
+                        var canto_new_data_array = [];
+
+                        $("#compactViewContainerDoc .image_types:checked").each(function() {
+                            canto_new_data_array.push({
+                                "b_item_url" : $(this).attr("data-url"),
+                                "b_img_type" : "DOCUMENT"
+                            });
+                        });
+
+                        if (canto_new_data_array.length > 0) {
+                            add_canto_doc_item(canto_new_data_array);
+                            this.closeModal();
+                        } else {
+                            $(".success-msg-sync").hide();
+                            $(".error-msg-sync").show();
+                            $(".error-msg-sync").html("Sorry, you not selected any type");
+                            setTimeout(function() {
+                                $('.error-msg-sync').delay(5000).fadeOut('slow');
+                            }, 5000);
+                        }
+                    }
+                }]
+            }, $("#popup-modal-Doc"));
+
+            var canto_doc_callback = function(id, assetList) {
+                var type_design = '<div class="main-part canto-imgbox-div"><div class="middle-content">';
+                var total_docs = 0;
+
+                $.each(assetList || [], function(index, asset) {
+                    if (asset.scheme == "image" || asset.scheme == "video" || asset.scheme == "audio") {
+                        return;
+                    }
+                    var asset_url = asset.url || {};
+                    var preview_url = asset_url.directUrlPreview || asset.directUrlPreview || docicon;
+                    var doc_url = asset_url.directUrlOriginal || asset.directUrlOriginal;
+                    var input_id = "canto_doc_" + asset.id;
+                    total_docs++;
+
+                    type_design += '<h3 class="canto-asset-title">' + $("<div>").text(asset.name || asset.id).html() +
+                        ' <span>(' + asset.id + ')</span> <em>' + String(asset.scheme).toUpperCase() + '</em></h3>' +
+                        '<div class="main-one image-boxs">' +
+                        '<div class="m-box">' +
+                        '<div class="m-img"><img src="' + preview_url + '"></div>' +
+                        '<div class="m-content">' +
+                        '<input type="checkbox" class="image_types" id="' + input_id + '"' +
+                        ' data-url="' + doc_url + '" checked>' +
+                        '<label for="' + input_id + '">Document</label>' +
+                        '</div>' +
+                        '</div>' +
+                        '</div>';
+                });
+                type_design += '</div></div>';
+
+                if (!total_docs) {
+                    $(".success-msg-sync").hide();
+                    $(".error-msg-sync").show();
+                    $(".error-msg-sync").html("Please select a document.");
+                    setTimeout(function() {
+                        $('.error-msg-sync').delay(5000).fadeOut('slow');
+                    }, 5000);
+                    return;
+                }
+                $("#compactViewContainerDoc").html(type_design);
+                $("#popup-modal-Doc").modal("openModal");
+            };
+
+            var canto_doc_options = {
+                env: cantoConfig.env,
+                extensions: "",
+                scheme: "document",
+                contentPage: cantoConfig.contentPage
+            };
+
+            jQuery("div .page-actions #external_document").on("click", function() {
+                $.cantoUC(canto_doc_options, canto_doc_callback);
+                $('<span class="canto-pickup-img-btn"></span>').appendTo("body").trigger("click").remove();
+            });
+
+            function add_canto_doc_item(data_item) {
+                
+                var old_selected_length = jQuery('.tbody_dynamic_doc tr').length;
+                let item_length = data_item.length;
+                console.log(data_item);
+                console.log(item_length);
+                
+                var i = 0;
+                if(old_selected_length > 0){
+                    i = old_selected_length;
+                    item_length = old_selected_length + item_length;
+                }
+                
+                var k = 0;
+                var content = "";
+                for(i;i < item_length; i++)
+                {
+                    console.log(i);
+                    var input_field_val = data_item.shift();
+                    var item_v_url = input_field_val.b_item_url;
+                    var select_item_type = input_field_val.b_img_type;
+
+                    console.log(input_field_val);
+                    content = '<tr style="background: #efefef;" data-index="'+i+'"><td>'
+                    content += '<img src ="'+drag_img+'"></td><td>'
+                    content += '<input class="url canto_selected_doc"'+
+                                'type="text" data-index="'+i+'"'+
+                                'data-imgType="'+select_item_type+'"'+
+                                'id="textboxId_'+i+'"'+
+                                'value="'+item_v_url+'"></td>'
+                    content += '<td><a href="#" class="btnDelete_'+i+'">'+
+                                '<img src ="'+delete_icon+'" height="25" width="25">'+
+                                '</a></td></tr>';
+                    jQuery("#sortable").on('click','.btnDelete_'+i,function(){
+                           jQuery(this).closest('tr').remove();
+                     });
+                    jQuery('.dynamic-rows-doc').find('.tbody_dynamic_doc').append(content);
+                }
+            }
+            jQuery(".save_doc").on('click',function(){
+                
+                var all_selected_doc = [];
+                jQuery('.canto_selected_doc').each(function(i){
+
+                    var select_doc = jQuery(this).val();
+                    console.log(select_doc);
+                    var item_index = jQuery(this).attr("data-index");
+                    var item_doc_type = jQuery(this).attr("data-imgType");
+                    var doc_details = {
+                        "item_url":select_doc,
+                        "item_type" : item_doc_type,    
+                    };
+                    console.log(doc_details);
+                    all_selected_doc.push(doc_details);
+                });
+                if(all_selected_doc != ''){
+                    var myJsonString = JSON.stringify(all_selected_doc);
+                } else {
+                    var myJsonString = "";
+                }
+                jQuery('textarea[name="product[canto_document]"]').val(myJsonString);
+                //document.cookie = "canto_doc=" + myJsonString + "; path=/;";
+                var doc_coockie_id = 0;
+                try{
+                    doc_coockie_id = Cookies.get('doc_coockie_id');
+                }catch(err){
+                    document.cookie = "doc_coockie_id=" + doc_coockie_id + "; path=/;";
+                }
+                var product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+                $.ajax({
+                    url: add_temp_data,
+                    showLoader: true,
+                    data: {
+                        product_id: product_id,
+                        doc:myJsonString,
+                        doc_coockie_id:doc_coockie_id
+                    },
+                    success: function (res) {
+                    },
+                });
+            })
+
+            jQuery("#sortable tbody").sortable({
+                cursor: "move",
+                placeholder: "sortable-placeholder",
+                helper: function(e, tr)
+                {
+                    var $originals = tr.children();
+                    var $helper = tr.clone();
+                    $helper.children().each(function(index)
+                    {
+                   
+                    jQuery(this).width($originals.eq(index).width());
+                    });
+                    return $helper;
+                }
+            }).disableSelection();
+
+        });
+</script>

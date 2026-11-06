@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<csp_whitelist xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Csp:etc/csp_whitelist.xsd">
+
+    <policies>
+        <policy id="img-src">
+            <values>
+                <value id="canto-gallery" type="host">https://gallery.canto.com</value>
+                <value id="canto-tenant" type="host">*.canto.com</value>
+                <value id="canto-global-tenant" type="host">*.canto.global</value>
+                <value id="canto-de-tenant" type="host">*.canto.de</value>
+                <value id="canto-cloudfront-media" type="host">*.cloudfront.net</value>
+                <value id="canto-cloudfront" type="host">*.cloudfront.net</value>
+            </values>
+        </policy>
+        <policy id="media-src">
+            <values>
+                <value id="canto-tenant-media" type="host">*.canto.com</value>
+                <value id="canto-global-media" type="host">*.canto.global</value>
+                <value id="canto-de-media" type="host">*.canto.de</value>
+            </values>
+        </policy>
+        <policy id="frame-src">
+            <values>
+                <value id="canto-oauth" type="host">https://oauth.canto.com</value>
+                <value id="canto-oauth-ca" type="host">https://oauth.ca.canto.com</value>
+                <value id="canto-oauth-au" type="host">https://oauth.au.canto.com</value>
+                <value id="canto-oauth-global" type="host">https://oauth.canto.global</value>
+                <value id="canto-oauth-de" type="host">https://oauth.canto.de</value>
+            </values>
+        </policy>
+    </policies>
+</csp_whitelist>
