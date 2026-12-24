@@ -30,11 +30,17 @@ class Closed extends \Magento\Ui\Component\Listing\Columns\Column
     protected $storeManager;
 
     /**
+     * @var \Magento\Framework\Escaper
+     */
+    protected $escaper;
+
+    /**
      * Closed constructor.
      *
      * @param ContextInterface $context
      * @param UiComponentFactory $uiComponentFactory
      * @param StoreManagerInterface $storeManager
+     * @param \Magento\Framework\Escaper $escaper
      * @param array $components
      * @param array $data
      */
@@ -42,10 +48,12 @@ class Closed extends \Magento\Ui\Component\Listing\Columns\Column
         ContextInterface $context,
         UiComponentFactory $uiComponentFactory,
         StoreManagerInterface $storeManager,
+        \Magento\Framework\Escaper $escaper,
         array $components = [],
         array $data = []
     ) {
         $this->storeManager = $storeManager;
+        $this->escaper = $escaper;
         parent::__construct($context, $uiComponentFactory, $components, $data);
     }
 
@@ -61,24 +69,33 @@ class Closed extends \Magento\Ui\Component\Listing\Columns\Column
             foreach ($dataSource['data']['items'] as &$item) {
                 
                 if ($item) {
-                    $color = ($item['lable'] == 1 ? 'green' : 'red');
-                    $true_css = '#d0e5a9 none repeat scroll 0 0';
-                    $false_css = '#feeee1 none repeat scroll 0 0';
-                    $b_ground = ($color == 'green' ? $true_css : $false_css);
-                    $border_color = ($color == 'green' ? ' #5b8116 1px solid' : '#ed4f2e 1px solid');
+                    $lable = $item['lable'] ?? null;
+                    if ($lable == 1) {
+                        // Success: green
+                        $color = 'green';
+                        $b_ground = '#d0e5a9 none repeat scroll 0 0';
+                        $border_color = ' #5b8116 1px solid';
+                        $label_text = __('SUCCESS');
+                    } elseif ($lable == 2) {
+                        // Re-sync: grey/notice, not an error
+                        $color = '#6d6d6d';
+                        $b_ground = '#f0f0f0 none repeat scroll 0 0';
+                        $border_color = '#adadad 1px solid';
+                        $label_text = __('RE-SYNC');
+                    } else {
+                        // Error: red
+                        $color = 'red';
+                        $b_ground = '#feeee1 none repeat scroll 0 0';
+                        $border_color = '#ed4f2e 1px solid';
+                        $label_text = __('ERROR');
+                    }
                     $button_style = '<span style="color:'.$color.';
                         font-weight:bold; background:'.$b_ground.';
                         border:'.$border_color.';
                         display: block;line-height: 19px;
                         padding: 0 5px; text-align: center;
                         text-transform: uppercase;">';
-                    if ($item['lable'] == 1) {
-                        $button_style .= __('SUCCESS');
-                    } elseif ($item['lable'] == 2) {
-                        $button_style .= __('RE-SYNC');
-                    } else {
-                        $button_style .= __('ERROR');
-                    }
+                    $button_style .= $this->escaper->escapeHtml($label_text);
                     $button_style .= '</span>';
                     $item['lable'] = $button_style;
                 }

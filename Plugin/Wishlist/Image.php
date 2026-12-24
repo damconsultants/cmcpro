@@ -53,7 +53,10 @@ class Image
                 continue;
             }
             foreach ($jsonValue as $values) {
-                if (isset($values['image_role']) && in_array('Small', (array)$values['image_role'])) {
+                if (isset($values['image_role'])
+                    && in_array('Small', (array)$values['image_role'])
+                    && isset($values['thum_url'])
+                ) {
                     $result['items'][$key]['image']['src'] = trim($values['thum_url']);
                     break;
                 }

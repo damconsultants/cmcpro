@@ -59,6 +59,11 @@ class CronConfig extends \Magento\Framework\App\Config\Value
         $frequency = $this->getData('groups/configurable_cron/fields/frequency/value');
         $custom_time = $this->getData('groups/configurable_cron/fields/your_min_featch/value');
         $every_min =  \DamConsultants\Cmcpro\Model\Config\Source\Frequency::EVERY_TEN_TIME;
+        if ($frequency == $every_min && (!is_numeric($custom_time) || (int)$custom_time < 1)) {
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('Please enter a valid number of minutes for the cron frequency.')
+            );
+        }
         if ($frequency == $every_min) {
             $cronExprArray = [
                 '*/'.$custom_time, /*Minute*/
@@ -97,7 +102,10 @@ class CronConfig extends \Magento\Framework\App\Config\Value
                 'crontab/default/jobs/damConsultants_canto_fetach_sku_null_for_magento/run/model'
             )->save();
         } catch (\Exception $e) {
-            $this->messageManager->addException($e, __('We can\'t save the cron expression.'));
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('We can\'t save the cron expression.'),
+                $e
+            );
         }
         return parent::afterSave();
     }
@@ -108,13 +116,9 @@ class CronConfig extends \Magento\Framework\App\Config\Value
      */
     public function getConfigValue()
     {
-        $objectManager = \Magento\Framework\App\ObjectManager::getInstance();
-        $scopeConfig = $objectManager->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
-        $storeManager = $objectManager->get(\Magento\Store\Model\StoreManagerInterface::class);
-        return $scopeConfig->getValue(
+        return $this->_config->getValue(
             "cronimageconfig/configurable_cron/your_min_featch",
-            \Magento\Store\Model\ScopeInterface::SCOPE_STORE,
-            $storeManager->getStore()->getStoreId()
+            \Magento\Store\Model\ScopeInterface::SCOPE_STORE
         );
     }
 }

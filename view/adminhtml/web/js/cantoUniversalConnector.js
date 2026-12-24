@@ -15,6 +15,61 @@
     contentPage,
     scheme;
 
+    var allowedEnvSuffixes = [
+        "flightbycanto.com",
+        "staging.cantoflight.com",
+        "canto.com",
+        "canto.global",
+        "canto.de",
+        "cantodemo.com"
+    ];
+
+    function isAllowedMessageOrigin(origin) {
+        if (!origin) {
+            return false;
+        }
+        if (origin === window.location.origin) {
+            return true;
+        }
+        var host;
+        try {
+            host = new URL(origin).hostname;
+        } catch (e) {
+            return false;
+        }
+        if (!/^[a-z0-9.-]+$/i.test(host)) {
+            return false;
+        }
+        var suffixes = allowedEnvSuffixes.slice();
+        if (env) {
+            suffixes.push(env);
+        }
+        for (var i = 0; i < suffixes.length; i++) {
+            if (host === suffixes[i] || host.slice(-(suffixes[i].length + 1)) === "." + suffixes[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function getContentPageOrigin() {
+        try {
+            return new URL(contentPage, window.location.href).origin;
+        } catch (e) {
+            return window.location.origin;
+        }
+    }
+
+    function randomState() {
+        var bytes = new Uint8Array(16);
+        (window.crypto || window.msCrypto).getRandomValues(bytes);
+        var hex = "";
+        for (var i = 0; i < bytes.length; i++) {
+            hex += ("0" + bytes[i].toString(16)).slice(-2);
+        }
+        return hex;
+    }
+
     cantoUC = $.fn[pluginName] = $[pluginName] = function (options, callback) {
         /*! options.env:   flightbycanto.com/staging.cantoflight.com/canto.com/canto.global/canto.de
         */
@@ -23,10 +78,12 @@
             createIframe();
             addEventListener();
             initCantoTag();
-            addOriginTrials(options);
         }
 
         window.onmessage=function(event){
+            if (!isAllowedMessageOrigin(event.origin)) {
+                return;
+            }
             var data = event.data;
             if (data.refreshToken) {
                 let inputHidden = document.getElementById("canto_compact_account");
@@ -45,19 +102,26 @@
                 var receiver = document.getElementById('cantoUCFrame').contentWindow;
                 tokenInfo.formatDistrict = formatDistrict;
                 tokenInfo.scheme = scheme;
-                receiver.postMessage(tokenInfo, '*');
+                receiver.postMessage(tokenInfo, getContentPageOrigin());
             } else if(data && data.type == "cantoLogout"){
                 //clear token and close the frame.
                 tokenInfo = {};
+                clearToken();
                 $(".canto-uc-iframe-close-btn").trigger("click");
 
             } else if(data && data.type == "cantoInsertImage"){
                 $(".canto-uc-iframe-close-btn").trigger("click");
                 // insertImageToCantoTag(cantoURL);
-                callback(currentCantoTagID, data.assetList);
+                // Forward the auth token so the server can download /direct/ assets
+                // (the token stays out of the URL; it is posted and sent as a header).
+                callback(currentCantoTagID, data.assetList, {
+                    accessToken: tokenInfo.accessToken || "",
+                    tokenType: tokenInfo.tokenType || "Bearer"
+                });
 
             } else if(data && data.accessToken){
                 tokenInfo = data;
+                persistToken(tokenInfo);
                 $("#cantoUCFrame").attr("src", contentPage);
             }
 
@@ -101,11 +165,45 @@
         cantoTag.append(imageHtml);
     }
 
+    /*------ Persist the Canto token in localStorage so every context (the product
+       page AND the PageBuilder iframe, which is a separate connector instance) shares
+       one sign-in instead of each showing the login screen. Kept for a safety window
+       shorter than the token lifetime; cleared on logout. ------*/
+    var CMCPRO_TOKEN_KEY = "cmcpro_canto_token";
+    var CMCPRO_TOKEN_TTL = 40 * 60 * 1000; // ~40 min (access token usually lasts ~1h)
+    function persistToken(info) {
+        try {
+            if (info && info.accessToken && window.localStorage) {
+                localStorage.setItem(CMCPRO_TOKEN_KEY, JSON.stringify({ t: info, ts: Date.now() }));
+            }
+        } catch (e) {}
+    }
+    function restoreToken() {
+        try {
+            if (!window.localStorage) { return null; }
+            var raw = localStorage.getItem(CMCPRO_TOKEN_KEY);
+            if (!raw) { return null; }
+            var o = JSON.parse(raw);
+            if (o && o.t && o.t.accessToken && o.ts && (Date.now() - o.ts) < CMCPRO_TOKEN_TTL) {
+                return o.t;
+            }
+            localStorage.removeItem(CMCPRO_TOKEN_KEY); // stale / expired
+        } catch (e) {}
+        return null;
+    }
+    function clearToken() {
+        try { if (window.localStorage) { localStorage.removeItem(CMCPRO_TOKEN_KEY); } } catch (e) {}
+    }
+
     /*--------------------------load iframe content---------------------------------------*/
     function loadIframeContent() {
 
-        var cantoLoginPage = "https://oauth." + env + "/oauth/api/oauth2/universal/authorize?response_type=code&app_id=" + appId + "&redirect_uri=http://loacalhost:3000&state=abcd";
+        var cantoLoginPage = "https://oauth." + env + "/oauth/api/oauth2/universal/authorize?response_type=code&app_id=" + appId + "&redirect_uri=" + encodeURIComponent("http://localhost:3000") + "&state=" + randomState();
 
+        if (!tokenInfo.accessToken) {
+            var restored = restoreToken();
+            if (restored) { tokenInfo = restored; }
+        }
         if(tokenInfo.accessToken){
             $("#cantoUCFrame").attr("src", contentPage);
         } else {
@@ -150,27 +248,6 @@
         head.appendChild(link);
     }
 
-    function addOriginTrials(options) {
-        const tokenObj = {
-          "flightbycanto.com": "A2joJ2+MJic/ssmSn/kNT0YrywIgylyUS2OdbLLScFs+h0ujAtvTebrroG9RU4WZle4CIrEQxg/0onJZSC6TrQgAAAB2eyJvcmlnaW4iOiJodHRwczovL2ZsaWdodGJ5Y2FudG8uY29tOjQ0MyIsImZlYXR1cmUiOiJUcGNkIiwiZXhwaXJ5IjoxNzM1MzQzOTk5LCJpc1N1YmRvbWFpbiI6dHJ1ZSwiaXNUaGlyZFBhcnR5Ijp0cnVlfQ==",
-          "staging.cantoflight.com":
-            "A1r+IV8TDNq/+K6a2Kf14CMCuk0uOzO+ZgpRrKtDmyukqSkmjw/7Htiwcd/RjBdxAR6S1lFssesNAxBJYjqk4A0AAAB0eyJvcmlnaW4iOiJodHRwczovL2NhbnRvZmxpZ2h0LmNvbTo0NDMiLCJmZWF0dXJlIjoiVHBjZCIsImV4cGlyeSI6MTczNTM0Mzk5OSwiaXNTdWJkb21haW4iOnRydWUsImlzVGhpcmRQYXJ0eSI6dHJ1ZX0=",
-          "canto.com":
-            "A2zG8sBo7zQVDOWpOiU7Z114yes5UQ+JSRfr+TUL/jPEaidzZTxPrSygu3eRQk5HNewH2lU/MLVXLeI0kCOj2wEAAABueyJvcmlnaW4iOiJodHRwczovL2NhbnRvLmNvbTo0NDMiLCJmZWF0dXJlIjoiVHBjZCIsImV4cGlyeSI6MTczNTM0Mzk5OSwiaXNTdWJkb21haW4iOnRydWUsImlzVGhpcmRQYXJ0eSI6dHJ1ZX0=",
-          "canto.global":
-            "AyZndV90f+0+TIJ72hGdVl3dek6zkmTe+RNuHy9w3tqoyyHcvHhrxHnhT8RQy9Z31TsalA896UOdYgbzhF6HoQUAAABxeyJvcmlnaW4iOiJodHRwczovL2NhbnRvLmdsb2JhbDo0NDMiLCJmZWF0dXJlIjoiVHBjZCIsImV4cGlyeSI6MTczNTM0Mzk5OSwiaXNTdWJkb21haW4iOnRydWUsImlzVGhpcmRQYXJ0eSI6dHJ1ZX0=",
-          "canto.de":
-            "Aw1Ld4VLoeug8GfsUqJ9Z0+ty5f8JFW2SQV5DIVnecR3K8KydpwUYuqtXqqo2t+fyNNZtcyQgzEXl8Gh2nvoiQQAAABteyJvcmlnaW4iOiJodHRwczovL2NhbnRvLmRlOjQ0MyIsImZlYXR1cmUiOiJUcGNkIiwiZXhwaXJ5IjoxNzM1MzQzOTk5LCJpc1N1YmRvbWFpbiI6dHJ1ZSwiaXNUaGlyZFBhcnR5Ijp0cnVlfQ==",
-          "ca.canto.com":
-            "Anl90rMeR0lWIs1n7Sdg3ntZJQqHUTVAm5p9m7EkKCPbNRbM+5MIMhTak0B0r2EJoUyJ77b8Z/yY/uqQ+5kMAQYAAABaeyJvcmlnaW4iOiJodHRwczovL2NhbnRvLmNvbTo0NDMiLCJmZWF0dXJlIjoiVHBjZCIsImV4cGlyeSI6MTczNTM0Mzk5OSwiaXNTdWJkb21haW4iOnRydWV9",
-          "cantodemo.com":""
-        };
-        appToken = tokenObj[options.env];
-        const otMeta = document.createElement("meta");
-        otMeta.httpEquiv = "origin-trial";
-        otMeta.content = `${appToken}`;
-        document.head.append(otMeta);
-    }
 
 
 }(jQuery, document, window));

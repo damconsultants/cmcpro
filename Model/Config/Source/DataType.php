@@ -18,9 +18,9 @@
  */
 namespace DamConsultants\Cmcpro\Model\Config\Source;
 
-use Magento\Framework\Option\ArrayInterface;
+use Magento\Framework\Data\OptionSourceInterface;
 
-class DataType implements ArrayInterface
+class DataType implements OptionSourceInterface
 {
     /**
      * To Array

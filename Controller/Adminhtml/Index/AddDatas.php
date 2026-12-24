@@ -9,6 +9,16 @@ use DamConsultants\Cmcpro\Model\ResourceModel\Collection\CantoTempDocDataCollect
 class AddDatas extends \Magento\Backend\App\Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::import';
+
+    /**
+     * Cookie lifetime in seconds
+     */
+    private const COOKIE_DURATION = 86400;
+
+    /**
      * @var $_pageFactory
      */
     protected $_pageFactory;
@@ -131,62 +141,61 @@ class AddDatas extends \Magento\Backend\App\Action
      */
     public function execute()
     {
+        $result = $this->resultJsonFactory->create();
         $product_id = $this->getRequest()->getParam('product_id');
         $coockie_id = $this->getRequest()->getParam('image_coockie_id');
         $canto_image = $this->getRequest()->getParam('image');
-        if ($coockie_id == 0) {
-            $data = [
-                "value" => $canto_image,
-                "product_id" => $product_id
-            ];
-            $cantoTempData = $this->cantoTempData->create();
-            $cantoTempData->setData($data);
-            $cantoTempData->save();
-            $collectionData = $this->cantoTempDataCollectionFactory->create()->load();
-            if (!empty($collectionData)) {
-                $lastAddedId = "";
-                foreach ($collectionData as $data) {
-                    $lastAddedId = $data['id'];
-                }
-            }
-        } else {
-            $records = $this->cantoTempDataCollectionFactory->create();
-            $records->addFieldToFilter('product_id', ['eq' => [$product_id]])->load();
-            if (empty($records)) {
-                $data = [
-                    "value" => $canto_image,
-                    "product_id" => $product_id
-                ];
-                $cantoTempData = $this->cantoTempData->create();
-                $cantoTempData->setData($data);
-                $cantoTempData->save();
-                $collectionData = $this->cantoTempDataCollectionFactory->create()->load();
-                if (!empty($collectionData)) {
-                    $lastAddedId = "";
-                    foreach ($collectionData as $data) {
-                        $lastAddedId = $data['id'];
-                    }
-                }
+        try {
+            if ($coockie_id == 0) {
+                $lastAddedId = $this->saveNewRecord($canto_image, $product_id);
             } else {
-                $new_data = [
-                    "value" => $canto_image,
-                    "product_id" => $product_id
-                ];
-                $cantoTempData = $this->cantoTempData->create();
-                $cantoTempData->load($coockie_id);
-                $cantoTempData->setData($new_data);
-                $cantoTempData->save();
-                $lastAddedId = $coockie_id;
+                $records = $this->cantoTempDataCollectionFactory->create();
+                $records->addFieldToFilter('product_id', ['eq' => [$product_id]])->load();
+                if ($records->getSize() == 0) {
+                    $lastAddedId = $this->saveNewRecord($canto_image, $product_id);
+                } else {
+                    $new_data = [
+                        "value" => $canto_image,
+                        "product_id" => $product_id
+                    ];
+                    $cantoTempData = $this->cantoTempData->create();
+                    $cantoTempData->load($coockie_id);
+                    $cantoTempData->setData($new_data);
+                    $cantoTempData->save();
+                    $lastAddedId = $cantoTempData->getId();
+                }
             }
+            $publicCookieMetadata = $this->cookieMetadataFactory->createPublicCookieMetadata();
+            $publicCookieMetadata->setDuration(self::COOKIE_DURATION);
+            $publicCookieMetadata->setPath('/');
+            $publicCookieMetadata->setHttpOnly(true);
+            $this->cookieManager->setPublicCookie(
+                'image_coockie_id',
+                $lastAddedId,
+                $publicCookieMetadata
+            );
+            return $result->setData(['status' => 1, 'image_coockie_id' => $lastAddedId]);
+        } catch (\Exception $e) {
+            return $result->setData(['status' => 0, 'message' => $e->getMessage()]);
         }
-        $publicCookieMetadata = $this->cookieMetadataFactory->createPublicCookieMetadata();
-        $publicCookieMetadata->setDurationOneYear();
-        $publicCookieMetadata->setPath('/');
-        $publicCookieMetadata->setHttpOnly(false);
-        $this->cookieManager->setPublicCookie(
-            'image_coockie_id',
-            $lastAddedId,
-            $publicCookieMetadata
-        );
+    }
+
+    /**
+     * Save a new canto_temp_data row and return its id
+     *
+     * @param mixed $canto_image
+     * @param mixed $product_id
+     * @return mixed
+     */
+    private function saveNewRecord($canto_image, $product_id)
+    {
+        $data = [
+            "value" => $canto_image,
+            "product_id" => $product_id
+        ];
+        $cantoTempData = $this->cantoTempData->create();
+        $cantoTempData->setData($data);
+        $cantoTempData->save();
+        return $cantoTempData->getId();
     }
 }

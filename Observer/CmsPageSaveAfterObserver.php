@@ -59,7 +59,7 @@ class CmsPageSaveAfterObserver implements ObserverInterface
             $CMSPageURL = $this->cmsHelper->getPageUrl($pageId);
             $api_call = $this->_datahelper->getCheckCanto();
             $api_response = json_decode($api_call, true);
-            if (isset($api_response['status']) == 1) {
+            if (isset($api_response['status']) && $api_response['status'] == 1) {
                 $assets = $this->_datahelper->getCantoDataCmsPage($CMSPageURL, $cmspage);
             }
         }

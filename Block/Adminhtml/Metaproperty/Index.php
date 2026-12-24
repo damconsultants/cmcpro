@@ -87,7 +87,10 @@ class Index extends \Magento\Backend\Block\Template
         $defaultmetaPropertycollection_data = $defaultmetaPropertycollection->getData();
         if (count($defaultmetaPropertycollection_data) > 0) {
             foreach ($defaultmetaPropertycollection_data as $meta_val) {
-                $attribute_array[$meta_val['canto_property_slug']] = $meta_val['property_name'];
+                // Escape here: the template echoes these keys/values into <option> HTML with @noEscape
+                $newKey = $this->_escaper->escapeHtmlAttr($meta_val['canto_property_slug']);
+                $newValue = $this->_escaper->escapeHtml($meta_val['property_name']);
+                $attribute_array[$newKey] = $newValue;
             }
         }
         $collection = $this->_metaPropertyCollectionFactory->create();
@@ -112,14 +115,26 @@ class Index extends \Magento\Backend\Block\Template
                     "system_name" => $metacollection['system_name'],
                 ];
             }            $response_data['sku_selected'] = isset($properties_details["sku"]["canto_property_slug"])
-            ? $properties_details["sku"]["canto_property_slug"]
+            ? $this->_escaper->escapeHtmlAttr($properties_details["sku"]["canto_property_slug"])
+            : '0';
+            $response_data['image_role_selected']= isset($properties_details["image_role"]["canto_property_slug"])
+            ? $this->_escaper->escapeHtmlAttr($properties_details["image_role"]["canto_property_slug"])
             : '0';
             $response_data['image_alt_text']= isset($properties_details["alt_text"]["canto_property_slug"])
-            ? $properties_details["alt_text"]["canto_property_slug"]
+            ? $this->_escaper->escapeHtmlAttr($properties_details["alt_text"]["canto_property_slug"])
+            : '0';
+            $response_data['asset_type_selected']= isset($properties_details["asset_type"]["canto_property_slug"])
+            ? $this->_escaper->escapeHtmlAttr($properties_details["asset_type"]["canto_property_slug"])
+            : '0';
+            $response_data['sync_flag_selected']= isset($properties_details["sync_flag"]["canto_property_slug"])
+            ? $this->_escaper->escapeHtmlAttr($properties_details["sync_flag"]["canto_property_slug"])
             : '0';
         } else {
             $response_data['sku_selected'] = '0';
+            $response_data['image_role_selected'] = '0';
             $response_data['image_alt_text'] = '0';
+            $response_data['asset_type_selected'] = '0';
+            $response_data['sync_flag_selected'] = '0';
         }
         return $response_data;
     }

@@ -14,69 +14,42 @@
 namespace DamConsultants\Cmcpro\Controller\Redirecturl;
 
 use Magento\Framework\App\Action\Action;
+use Magento\Framework\Controller\Result\JsonFactory;
 
 class Index extends Action
 {
     /**
-     * @var $b_datahelper
+     * @var JsonFactory
      */
-    protected $b_datahelper;
-    /**
-     * @var $redirecturi
-     */
-    protected $redirecturi;
+    protected $resultJsonFactory;
+
     /**
      * Index.
-     * @param \Magento\Backend\App\Action\Context $context
-     * @param \DamConsultants\Cmcpro\Helper\Data $cantoData
+     * @param \Magento\Framework\App\Action\Context $context
+     * @param JsonFactory $resultJsonFactory
      */
     public function __construct(
         \Magento\Framework\App\Action\Context $context,
-        \DamConsultants\Cmcpro\Helper\Data $cantoData
+        JsonFactory $resultJsonFactory
     ) {
-        $this->b_datahelper = $cantoData;
-        $this->redirecturi = "canto/redirecturl";
-        return parent::__construct($context);
+        $this->resultJsonFactory = $resultJsonFactory;
+        parent::__construct($context);
     }
     /**
      * Execute
      *
-     * @return $this
+     * OAuth redirect target: expose only the whitelisted OAuth GET params.
+     *
+     * @return \Magento\Framework\Controller\Result\Json
      */
     public function execute()
     {
         $res_array = [
-            "status" => 0,
-            "html" => "",
-            "data" => "",
-            "message" => "something went wrong. please re-login & try again",
-            "_POST" => $this->getRequest()->getPost(),
-            "_GET" => $this->getRequest()->getParams(),
-            "getcwd" => getcwd()
+            "status" => 1,
+            "message" => "redirecturl",
+            "code" => (string) $this->getRequest()->getParam('code', ''),
+            "state" => (string) $this->getRequest()->getParam('state', '')
         ];
-
-        $res_array["status"] = 1;
-        $res_array["message"] = "redirecturl";
-        $res_array["getbaseurl"] = $this->getbaseurl();
-        $json_data = json_encode($res_array);
-        return $this->getResponse()->setBody($json_data);
-    }
-    /**
-     * Get Base Url
-     *
-     * @return $this
-     */
-    public function getbaseurl()
-    {
-        return $this->b_datahelper->getbaseurl();
-    }
-    /**
-     * Redirect Url
-     *
-     * @return $this
-     */
-    public function redirecturi()
-    {
-        return "redirecturi";
+        return $this->resultJsonFactory->create()->setData($res_array);
     }
 }

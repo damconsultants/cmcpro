@@ -8,6 +8,11 @@ use DamConsultants\Cmcpro\Model\ResourceModel\Collection\DefaultMetaPropertyColl
 class Submit extends \Magento\Backend\App\Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::import';
+
+    /**
      * @var $_helperData
      */
     protected $_helperData;
@@ -63,56 +68,39 @@ class Submit extends \Magento\Backend\App\Action
         try {
             $properites_system_slug = $this->getRequest()->getParam('system_slug');
             $select_meta_tag = $this->getRequest()->getParam('select_meta_tag');
-            
+
+            if (!is_array($properites_system_slug) || !is_array($select_meta_tag)) {
+                $this->messageManager->addErrorMessage(__('No metaproperty data submitted.'));
+                return $resultRedirect->setPath('canto/index/metaproperty');
+            }
+
             $collection = $this->metaPropertyCollectionFactory->create();
             $defaultCollection = $this->_defaultMetaPropertyCollectionFactory->create();
-            $meta = [];
-            $properties_details = [];
-            $all_properties_slug = [];
-            
+
             $get_collection_data = $collection->getData();
             if (count($get_collection_data) > 0) {
-                if (count($get_collection_data) > 0) {
-                    $connection = $collection->getResource()->getConnection();
-                    $tableName = $collection->getResource()->getMainTable();
-                    $connection->truncateTable($tableName);
-                }
-                foreach ($defaultCollection as $default) {
-                    foreach ($properites_system_slug as $key => $form_system_slug) {
-                        if ($select_meta_tag[$key] == $default['canto_property_slug']) {
-                            $model = $this->metaProperty->create();
-                            $model->setData('property_name', $default['property_name']);
-                            $model->setData('property_id', $default['property_id']);
-                            $model->setData('canto_property_slug', $select_meta_tag[$key]);
-                            $model->setData('system_slug', $form_system_slug);
-                            $model->setData('system_name', $form_system_slug);
-                            $model->save();
-                        }
-                    }
-                }
-            } else {
-                /* insert all data */
-                foreach ($defaultCollection as $default) {
-                    foreach ($properites_system_slug as $key => $form_system_slug) {
-                        if ($select_meta_tag[$key] == $default['canto_property_slug']) {
-                            $model = $this->metaProperty->create();
-                            $model->setData('property_name', $default['property_name']);
-                            $model->setData('property_id', $default['property_id']);
-                            $model->setData('canto_property_slug', $select_meta_tag[$key]);
-                            $model->setData('system_slug', $form_system_slug);
-                            $model->setData('system_name', $form_system_slug);
-                            $model->save();
-                        }
-                        
+                $connection = $collection->getResource()->getConnection();
+                $tableName = $collection->getResource()->getMainTable();
+                $connection->truncateTable($tableName);
+            }
+            foreach ($defaultCollection as $default) {
+                foreach ($properites_system_slug as $key => $form_system_slug) {
+                    if (isset($select_meta_tag[$key]) && $select_meta_tag[$key] == $default['canto_property_slug']) {
+                        $model = $this->metaProperty->create();
+                        $model->setData('property_name', $default['property_name']);
+                        $model->setData('property_id', $default['property_id']);
+                        $model->setData('canto_property_slug', $select_meta_tag[$key]);
+                        $model->setData('system_slug', $form_system_slug);
+                        $model->setData('system_name', $form_system_slug);
+                        $model->save();
                     }
                 }
             }
             $message = __('Submited MetaProperty...!');
             $this->messageManager->addSuccessMessage($message);
-            $this->resultPageFactory->create();
-            return $resultRedirect->setPath('canto/index/metaproperty');
-        } catch (\Exception $e) {
-            $this->messageManager->addException($e, __('We can\'t submit your request, Please try again.'));
+        } catch (\Throwable $e) {
+            $this->messageManager->addErrorMessage(__('We can\'t submit your request, Please try again.'));
         }
+        return $resultRedirect->setPath('canto/index/metaproperty');
     }
 }

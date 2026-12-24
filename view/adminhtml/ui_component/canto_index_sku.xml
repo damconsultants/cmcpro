@@ -34,7 +34,7 @@
         <massaction name="listing_massaction">
             <argument name="data" xsi:type="array">
                 <item name="data" xsi:type="array">
-                <item name="selectProvider" xsi:type="string">canto_index_sku.canto_index_sku.canto_index_sync_columns.ids</item>
+                <item name="selectProvider" xsi:type="string">canto_index_sku.canto_index_sku.spinner_columns.ids</item>
                 <item name="displayArea" xsi:type="string">bottom</item>
                 <item name="indexField" xsi:type="string">id</item>
                 </item>

@@ -7,11 +7,18 @@ use DamConsultants\Cmcpro\Model\ResourceModel\Collection\MetaPropertyCollectionF
 use DamConsultants\Cmcpro\Model\ResourceModel\Collection\CantoMediaTableCollectionFactory;
 use DamConsultants\Cmcpro\Model\ResourceModel\Collection\MagentoSkuCollectionFactory;
 use DamConsultants\Cmcpro\Model\ResourceModel\MagentoSku;
+use DamConsultants\Cmcpro\Model\InventoryGuard;
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\App\Config\ScopeConfigInterface;
 use Exception;
 
 class UpdateAllSku
 {
+    /**
+     * Admin toggle for this cron
+     */
+    public const XML_PATH_ENABLE = 'cronimageconfig/update_all_canto/update_all_enable';
+
     /**
      * processSku() outcome: SKU handled, remove it from the queue
      */
@@ -21,6 +28,22 @@ class UpdateAllSku
      * processSku() outcome: skip to the next SKU without removing it
      */
     private const SKU_SKIP = 'skip';
+
+    /**
+     * Max SKUs processed per cron run.
+     *
+     * Each SKU triggers Canto API calls plus a full product load/save, so a large
+     * batch in a single PHP process can exhaust memory (observed: MySQL OOM-killed on
+     * a low-RAM host). Keep this conservative; remaining pending rows are picked up on
+     * the next scheduled run.
+     */
+    private const BATCH_SIZE = 25;
+
+    /**
+     * Abort the batch early once process memory exceeds this fraction of the PHP
+     * memory_limit, so an unusually heavy SKU cannot push the run into an OOM.
+     */
+    private const MEMORY_SAFETY_RATIO = 0.8;
 
     /**
      * @var \Magento\Framework\View\Result\PageFactory
@@ -80,6 +103,30 @@ class UpdateAllSku
     protected $magentoSku;
 
     /**
+     * @var ScopeConfigInterface
+     */
+    protected $scopeConfig;
+
+    /**
+     * @var InventoryGuard
+     */
+    protected $inventoryGuard;
+
+    /**
+     * @var \DamConsultants\Cmcpro\Model\AssetCache
+     */
+    protected $assetCache;
+
+    /**
+     * Whether the Canto inventory for the SKU being processed is complete.
+     * Defaults true so any flow that does not set it keeps the old behaviour;
+     * processSku() sets it per SKU and the removal helpers honour it.
+     *
+     * @var bool
+     */
+    protected $inventoryComplete = true;
+
+    /**
      * Product Sku.
      * @param \Magento\Catalog\Model\Product\Action $action
      * @param \Magento\Store\Model\StoreManagerInterface $storeManagerInterface
@@ -108,8 +155,14 @@ class UpdateAllSku
         MetaPropertyCollectionFactory $metaPropertyCollectionFactory,
         \DamConsultants\Cmcpro\Helper\Data $DataHelper,
         \Magento\Framework\Controller\Result\JsonFactory $jsonFactory,
-        ResourceConnection $resource
+        ResourceConnection $resource,
+        ScopeConfigInterface $scopeConfig,
+        InventoryGuard $inventoryGuard,
+        \DamConsultants\Cmcpro\Model\AssetCache $assetCache
     ) {
+        $this->scopeConfig = $scopeConfig;
+        $this->inventoryGuard = $inventoryGuard;
+        $this->assetCache = $assetCache;
         $this->resultJsonFactory = $jsonFactory;
         $this->productAction = $action;
         $this->storeManagerInterface = $storeManagerInterface;
@@ -133,8 +186,11 @@ class UpdateAllSku
     public function execute()
     {
         $result = $this->resultJsonFactory->create();
+        if (!$this->scopeConfig->isSetFlag(self::XML_PATH_ENABLE)) {
+            return $result->setData(['status' => 0, 'message' => 'Update all SKU cron is disabled.']);
+        }
         $skucollection = $this->magentoSkuCollectionFactory->create();
-        $skucollection->addFieldToFilter('status', 'pending')->setPageSize(100);
+        $skucollection->addFieldToFilter('status', 'pending')->setPageSize(self::BATCH_SIZE);
         if ($skucollection->getSize() === 0) {
             return $result->setData(['status' => 0, 'message' => 'No pending SKUs to process.']);
         }
@@ -146,26 +202,105 @@ class UpdateAllSku
         $collection_value = $meta_properties['collection_data_value'];
         $collection_slug_val = $meta_properties['collection_data_slug_val'];
         foreach ($skucollection as $skuData) {
-            $outcome = $this->processSku(
-                $skuData,
-                $result,
-                $property_id,
-                $collection_value,
-                $collection_slug_val
-            );
-            if ($outcome === self::SKU_SKIP) {
+            try {
+                $outcome = $this->processSku(
+                    $skuData,
+                    $result,
+                    $property_id,
+                    $collection_value,
+                    $collection_slug_val
+                );
+            } catch (\Throwable $e) {
+                // One unexpected failure (DB deadlock, missing product, bad data) must
+                // not abort the whole pending queue. Record the reason in the
+                // Synchronization Log, drop the SKU from the queue, free any product
+                // cached before the throw, and move on to the next SKU.
+                $this->getInsertDataTable([
+                    "sku" => $skuData['sku'] ?? '',
+                    "message" => 'SKU sync failed: ' . $e->getMessage(),
+                    "data_type" => "",
+                    "lable" => 0
+                ]);
+                $this->markSkuFailed($skuData);
+                $this->freeSkuMemory();
                 continue;
             }
-            if ($outcome !== self::SKU_DONE) {
-                return $outcome;
+            // A failed SKU must not abort the queue: only remove rows that finished
+            if ($outcome === self::SKU_DONE) {
+                $this->magentoSku->delete($skuData);
             }
-            $this->magentoSku->delete($skuData);
+            // Release per-SKU memory: the product repository caches every loaded
+            // product, which otherwise grows unbounded across the batch.
+            $this->freeSkuMemory();
+            // Stop early if we are close to the memory limit; the rest stays pending
+            // and is handled on the next run instead of risking an OOM.
+            if ($this->isMemoryNearLimit()) {
+                break;
+            }
         }
         $result_data = $result->setData([
             'status' => 1,
             'message' => 'Data Sync Successfully.Please check Cmcpro Synchronization Log.!'
         ]);
         return $result_data;
+    }
+
+    /**
+     * Free memory accumulated while processing one SKU.
+     *
+     * ProductRepository keeps every loaded product in an in-process cache; without
+     * clearing it the batch memory grows with each SKU. gc_collect_cycles() then
+     * reclaims the detached objects.
+     *
+     * @return void
+     */
+    private function freeSkuMemory()
+    {
+        if (method_exists($this->_productRepository, 'cleanCache')) {
+            $this->_productRepository->cleanCache();
+        }
+        gc_collect_cycles();
+    }
+
+    /**
+     * Whether current memory usage is close to the configured PHP memory_limit.
+     *
+     * @return bool
+     */
+    private function isMemoryNearLimit()
+    {
+        $limit = $this->getMemoryLimitBytes();
+        if ($limit <= 0) {
+            // No limit (-1) or unparseable: cannot compare, so never force a break.
+            return false;
+        }
+        return memory_get_usage(true) >= ($limit * self::MEMORY_SAFETY_RATIO);
+    }
+
+    /**
+     * Resolve the PHP memory_limit into bytes (0 when unlimited/unknown).
+     *
+     * @return int
+     */
+    private function getMemoryLimitBytes()
+    {
+        $raw = trim((string) ini_get('memory_limit'));
+        if ($raw === '' || $raw === '-1') {
+            return 0;
+        }
+        $value = (int) $raw;
+        switch (strtolower(substr($raw, -1))) {
+            case 'g':
+                $value *= 1024 * 1024 * 1024;
+                break;
+            case 'm':
+                $value *= 1024 * 1024;
+                break;
+            case 'k':
+                $value *= 1024;
+                break;
+        }
+        return $value;
     }
 
     /**
@@ -191,6 +326,7 @@ class UpdateAllSku
         $select_store = $skuData['select_store'];
 
         if (!$this->isSkuInCatalog($sku)) {
+            $this->markSkuFailed($skuData);
             return self::SKU_SKIP;
         }
 
@@ -205,12 +341,16 @@ class UpdateAllSku
         );
         $getIsJson = $this->getIsJSON($get_data);
         if (empty($get_data) || !$getIsJson) {
-            return $result->setData(
-                [
-                    'status' => 0,
-                    'message' => 'Something went wrong from API side, Please contact to support team!'
-                ]
-            );
+            // A bad API response for one SKU must not abort the queue: log, mark failed, continue
+            $insert_data = [
+                "sku" => $sku,
+                "message" => 'Something went wrong from API side, Please contact to support team!',
+                "data_type" => "",
+                "lable" => 0
+            ];
+            $this->getInsertDataTable($insert_data);
+            $this->markSkuFailed($skuData);
+            return self::SKU_SKIP;
         }
 
         $respon_array = json_decode($get_data, true);
@@ -222,10 +362,13 @@ class UpdateAllSku
                 "lable" => 0
             ];
             $this->getInsertDataTable($insert_data);
-            return $result->setData(
-                ['status' => 0, 'message' => 'Please check Cmcpro Synchronization. Action Log.....']
-            );
+            $this->markSkuFailed($skuData);
+            return self::SKU_SKIP;
         }
+
+        // CMP-769 R3: only trust this response for removals when it is complete.
+        // The removal helpers read this flag; an incomplete response never deletes.
+        $this->inventoryComplete = $this->inventoryGuard->isComplete($respon_array);
 
         $assets = $respon_array['data']['results'] ?? [];
         if (!empty($assets)) {
@@ -249,6 +392,20 @@ class UpdateAllSku
             return self::SKU_DONE;
         }
 
+        // CMP-769 R3: an empty asset list only clears the product's Canto media when
+        // the response is known to be complete. If it is not (API error/truncation),
+        // leave the existing media untouched and retry on the next run.
+        if (!$this->inventoryComplete) {
+            $insert_data = [
+                "sku" => $sku,
+                "message" => 'Cmcpro inventory looked incomplete; kept existing media and will retry.',
+                "data_type" => "",
+                "lable" => "0"
+            ];
+            $this->getInsertDataTable($insert_data);
+            return self::SKU_SKIP;
+        }
+
         $this->resetCantoAttributes($product_ids, $storeIds, $select_store);
         $insert_data = [
             "sku" => $sku,
@@ -258,6 +415,36 @@ class UpdateAllSku
         ];
         $this->getInsertDataTable($insert_data);
         return self::SKU_DONE;
+    }
+
+    /**
+     * Mark a queued SKU row as failed so it is excluded from the next 'pending' scan
+     *
+     * @param mixed $skuData
+     * @return void
+     */
+    private function markSkuFailed($skuData)
+    {
+        // Remove the SKU from the queue instead of leaving a 'failed' row to pile up.
+        // The failure reason is already written to the Synchronization Log
+        // (getInsertDataTable) by the caller, so the pass/fail history is kept there;
+        // the queue then only holds work still to do (no manual cleanup needed).
+        try {
+            $this->magentoSku->delete($skuData);
+        } catch (Exception $e) {
+            // If the row cannot be removed, fall back to flagging it so it is not retried.
+            try {
+                $skuData->setStatus('failed');
+                $this->magentoSku->save($skuData);
+            } catch (Exception $e2) {
+                $this->getInsertDataTable([
+                    "sku" => $skuData['sku'] ?? '',
+                    "message" => 'Unable to clear failed SKU from queue: ' . $e2->getMessage(),
+                    "data_type" => "",
+                    "lable" => 0
+                ]);
+            }
+        }
     }
 
     /**
@@ -335,6 +522,24 @@ class UpdateAllSku
     }
 
     /**
+     * All store-view IDs, used to clear Cmcpro attributes across every store.
+     *
+     * Returns an array (not a single id) so the count()/foreach in
+     * resetCantoAttributes() work; a missing method here previously made the
+     * "all_store" branch fatal (Call to undefined method getMyStoreId()).
+     *
+     * @return int[]
+     */
+    private function getMyStoreId()
+    {
+        $storeIds = [];
+        foreach ($this->storeManagerInterface->getStores(true) as $store) {
+            $storeIds[] = (int) $store->getId();
+        }
+        return $storeIds;
+    }
+
+    /**
      * Get Meta Properties Collection
      *
      * @param array $collection
@@ -393,6 +598,7 @@ class UpdateAllSku
             'sku' => $insert_data['sku'],
             'canto_sync_data' => $insert_data['message'],
             'canto_data_type' => $insert_data['data_type'],
+            'sync_source' => 'cron',
             'lable' => $insert_data['lable']
         ];
         $model->setData($data_image_data);
@@ -451,20 +657,34 @@ class UpdateAllSku
     }
 
     /**
-     * Is Json
+     * Remove media table rows for the SKU whose media_id is not in the kept list.
+     * Call once per SKU with the complete list of media ids that must survive;
+     * an empty list is a no-op (nothing is known to survive, so nothing is removed).
      *
      * @param string $sku
-     * @param string $media_id
-     * @return $this
+     * @param array $keep_media_ids
+     * @return void
      */
-    public function getDeleteMedaiDataTable($sku, $media_id)
+    public function getDeleteMedaiDataTable($sku, $keep_media_ids)
     {
+        // CMP-769 R3: never prune against an incomplete inventory — a truncated
+        // response would drop media ids from the keep list and delete good rows.
+        if (!$this->inventoryComplete) {
+            return;
+        }
+        $keep_media_ids = array_values(array_filter(
+            (array)$keep_media_ids,
+            fn($m_id) => $m_id !== null && $m_id !== ''
+        ));
+        if (empty($keep_media_ids)) {
+            return;
+        }
         $model = $this->cantoMediaTableCollectionFactory->create();
-        $model->addFieldToFilter('sku', ['eq' => [$sku]])->load();
+        $model->addFieldToFilter('sku', ['eq' => [$sku]]);
+        $model->addFieldToFilter('media_id', ['nin' => $keep_media_ids]);
+        $model->load();
         foreach ($model as $mdata) {
-            if ($mdata['media_id'] != $media_id) {
-                $this->cantoMediaTable->create()->load($mdata['id'])->delete();
-            }
+            $this->cantoMediaTable->create()->load($mdata['id'])->delete();
         }
     }
 
@@ -490,7 +710,6 @@ class UpdateAllSku
         $data_val_arr = [];
         $doc_data = [];
         $result = $this->resultJsonFactory->create();
-        $role_added = false;
         foreach ($assets as $data_value) {
             $isTypeMatch = ($select_attribute == ($data_value['scheme'] ?? ''));
             if (!$isTypeMatch && $select_attribute != 'all_attribute') {
@@ -499,10 +718,6 @@ class UpdateAllSku
             $asset = $this->buildAssetItem($data_value, $collection_data_slug_val, $current_sku);
             if ($asset === null) {
                 continue;
-            }
-            if ($data_value['scheme'] == "image" && !$role_added) {
-                $asset['entry']['magento_image_role'] = ["Base", "Small", "Thumbnail", "Swatch"];
-                $role_added = true;
             }
             // Documents go to the separate document list only in the "all_attribute" branch
             if ($asset['is_doc'] && !$isTypeMatch) {
@@ -539,8 +754,30 @@ class UpdateAllSku
     {
         $asset_url = $data_value['url'] ?? [];
         $additional = $data_value['additional'] ?? [];
+        // CMP-769: honour the Canto "Sync to Product Record" flag. When that property is
+        // mapped (system_slug "sync_flag"), only assets explicitly marked "Yes" sync;
+        // anything else (No / unset) is skipped so it stays in Canto but never reaches
+        // the product record.
+        $sync_property = $collection_data_slug_val['sync_flag']['property_name'] ?? '';
+        if ($sync_property !== '') {
+            $sync_value = $additional[$sync_property] ?? '';
+            if (is_array($sync_value)) {
+                $sync_value = implode(' ', $sync_value);
+            }
+            if (strcasecmp(trim((string) $sync_value), 'Yes') !== 0) {
+                return null;
+            }
+        }
+        $role_property = $collection_data_slug_val['image_role']['property_name'] ?? '';
         $alt_property = $collection_data_slug_val['alt_text']['property_name'] ?? '';
+        $asset_type_property = $collection_data_slug_val['asset_type']['property_name'] ?? '';
+        $asset_type_value = $additional[$asset_type_property] ?? '';
+        if (is_array($asset_type_value)) {
+            $asset_type_value = implode(' ', $asset_type_value);
+        }
+        $asset_type_value = trim((string)$asset_type_value);
 
+        $roles = array_values(array_filter((array)($additional[$role_property] ?? [])));
         $alt_text = $additional[$alt_property] ?? ($data_value['altText'] ?? '');
         if (is_array($alt_text)) {
             $alt_text = implode(' ', $alt_text);
@@ -556,6 +793,7 @@ class UpdateAllSku
 
         if ($data_value['scheme'] == "image") {
             $entry['url'] = [($asset_url['directUrlPreview'] ?? "") . "\n"];
+            $entry['magento_image_role'] = $roles;
             return ['is_doc' => false, 'entry' => $entry];
         }
 
@@ -570,7 +808,11 @@ class UpdateAllSku
         if (empty($asset_url['directUrlOriginal'])) {
             return null;
         }
-        $entry['url'] = [$asset_url['directUrlOriginal'] . '@@' . ($data_value['name'] ?? '') . "\n"];
+        // Encode asset type as a 3rd @@ part so buildDocumentDetails can build the
+        // CMP-769 file name {assetId}_{SKU}_{assetType}_{filename}.
+        $entry['url'] = [
+            $asset_url['directUrlOriginal'] . '@@' . ($data_value['name'] ?? '') . '@@' . $asset_type_value . "\n"
+        ];
         return ['is_doc' => true, 'entry' => $entry];
     }
 
@@ -742,22 +984,32 @@ class UpdateAllSku
             if (!isset($doc_name[1]) || !isset($canto_media_id[$vv])) {
                 continue;
             }
+            // Download the PDF to pub/media/attachment/attachment/ under the CMP-769
+            // name {assetId}_{SKU}_{assetType}_{filename} and serve that local copy.
+            $asset_type = isset($doc_name[2]) ? trim($doc_name[2]) : '';
+            $doc_file_name = str_replace(
+                ' ',
+                '_',
+                $canto_media_id[$vv] . '_' . $product_sku_key . '_' . $asset_type . '_' . trim($doc_name[1])
+            );
+            if (strtolower(substr($doc_file_name, -4)) !== '.pdf') {
+                $doc_file_name .= '.pdf';
+            }
             $doc_detail[] = [
-                "item_url" => $doc_name[0],
+                "item_url" => $this->assetCache->getLocalDocUrl(trim($doc_name[0]), $doc_file_name),
                 "item_type" => 'DOCUMENT',
                 "doc_name" => $doc_name[1],
                 "canto_md_id" => $canto_media_id[$vv],
             ];
-            if ($logEach) {
-                $data_doc_value = [
-                    'sku' => $product_sku_key,
-                    'message' => $doc_name[0],
-                    'data_type' => '2',
-                    'media_id' => $canto_media_id[$vv],
-                    'lable' => 1
-                ];
-                $this->getInsertDataTable($data_doc_value);
-            }
+        }
+        // Log once per SKU (grouped) so documents read like images ("N assets" in one row).
+        if ($logEach && !empty($doc_detail)) {
+            $this->getInsertDataTable([
+                'sku' => $product_sku_key,
+                'message' => implode(',', array_column($doc_detail, 'item_url')),
+                'data_type' => '2',
+                'lable' => 1
+            ]);
         }
         return $doc_detail;
     }
@@ -869,6 +1121,9 @@ class UpdateAllSku
         $new_magento_role_option_array = $mg_img_role_option;
         $all_item_url = [];
         $item_old_value = json_decode($image_value, true);
+        if (!is_array($item_old_value)) {
+            $item_old_value = [];
+        }
         if (count($item_old_value) > 0) {
             foreach ($item_old_value as $img) {
                 $all_item_url[] = $img['item_url'];
@@ -926,6 +1181,7 @@ class UpdateAllSku
             }
             $this->getInsertMedaiDataTable($product_sku_key, $d_media_id, $product_ids, $storeId);
         }
+        $image = [];
         if (count($image_detail) > 0) {
             foreach ($image_detail as $img) {
                 $image[] = $img['item_url'];
@@ -978,8 +1234,9 @@ class UpdateAllSku
             $type[] = $img['item_type'];
             $image[] = $img['item_url'];
             $media_id[] = $img['canto_md_id'];
-            $this->getDeleteMedaiDataTable($product_sku_key, $img['canto_md_id']);
         }
+        // One cleanup per SKU keeping every media id that survives the merge
+        $this->getDeleteMedaiDataTable($product_sku_key, $media_id);
         $this->getInsertMedaiDataTable($product_sku_key, $media_id, $product_ids, $storeId);
         $image_value_array = implode(',', $image);
         $flag = $this->getMediaFlag($type);
@@ -1053,6 +1310,7 @@ class UpdateAllSku
         $image_detail = $this->applyDefaultBaseRoles($image_detail);
         $media_id = [];
         $image = [];
+        $type = [];
         foreach ($image_detail as $img) {
             $type[] = $img['item_type'];
             $image[] = $img['item_url'];
@@ -1104,6 +1362,9 @@ class UpdateAllSku
         $video_detail = [];
         $new_video_array = explode("\n", $img_json);
         $old_value_array = json_decode($image_value, true);
+        if (!is_array($old_value_array)) {
+            $old_value_array = [];
+        }
         $old_item_url = [];
         if (!empty($old_value_array)) {
             foreach ($old_value_array as $value) {
@@ -1126,17 +1387,19 @@ class UpdateAllSku
         }
         $array_merge = array_merge($old_value_array, $video_detail);
         $v_m_id = [];
+        $type = [];
         foreach ($array_merge as $img) {
             $type[] = $img['item_type'];
             $v_m_id[] = $img['canto_md_id'];
-            $this->getDeleteMedaiDataTable($product_sku_key, $img['canto_md_id']);
         }
+        // One cleanup per SKU keeping every media id that survives the merge
+        $this->getDeleteMedaiDataTable($product_sku_key, $v_m_id);
         $this->getInsertMedaiDataTable($product_sku_key, $v_m_id, $product_ids, $storeId);
         $flag = $this->getMediaFlag($type);
         $new_value_array = json_encode($array_merge, true);
         $data_video_data = [
             'sku' => $product_sku_key,
-            'message' => $new_value_array,
+            'message' => implode(',', array_column($array_merge, 'item_url')),
             'data_type' => '3',
             "lable" => "1"
         ];
@@ -1182,6 +1445,7 @@ class UpdateAllSku
             }
         }
         $video_m_id = [];
+        $type = [];
         foreach ($video_detail as $img) {
             $type[] = $img['item_type'];
             $video_m_id[] = $img['canto_md_id'];
@@ -1191,7 +1455,7 @@ class UpdateAllSku
         $new_value_array = json_encode($video_detail, true);
         $data_video_data = [
             'sku' => $product_sku_key,
-            'message' => $new_value_array,
+            'message' => implode(',', array_column($video_detail, 'item_url')),
             'data_type' => '3',
             "lable" => "1"
         ];
@@ -1274,6 +1538,9 @@ class UpdateAllSku
         $all_item_url = [];
         $all_video_url = [];
         $item_old_value = json_decode($image_value, true);
+        if (!is_array($item_old_value)) {
+            $item_old_value = [];
+        }
         if (count($item_old_value) > 0) {
             foreach ($item_old_value as $img) {
                 if ($img['item_type'] == 'IMAGE') {
@@ -1348,14 +1615,6 @@ class UpdateAllSku
                             "thum_url" => $item_url[1],
                             "canto_md_id" => $canto_media_id[$vv],
                         ];
-                        $data_video_data = [
-                            'sku' => $product_sku_key,
-                            'message' => $item_url[0],
-                            'data_type' => '3',
-                            'media_id' => $canto_media_id[$vv],
-                            'lable' => 1
-                        ];
-                        $this->getInsertDataTable($data_video_data);
                     }
                 }
             }
@@ -1364,15 +1623,18 @@ class UpdateAllSku
         $image_detail = $this->removePlaceholderRoles($image_detail);
         $array_merge = array_merge($image_detail, $video_detail);
         $m_id = [];
+        $type = [];
         foreach ($array_merge as $img) {
             $type[] = $img['item_type'];
             $m_id[] = $img['canto_md_id'];
-            $this->getDeleteMedaiDataTable($product_sku_key, $img['canto_md_id']);
         }
+        // One cleanup per SKU keeping every media id that survives the merge
+        $this->getDeleteMedaiDataTable($product_sku_key, $m_id);
         $this->getInsertMedaiDataTable($product_sku_key, $m_id, $product_ids, $storeId);
 
         $flag = $this->getMediaFlag($type);
         $new_value_array = json_encode($array_merge, true);
+        $this->logSyncedAssets($product_sku_key, $array_merge);
         $updated_values = [
             'canto_multi_img' => $new_value_array,
             'canto_isMain' => $flag,
@@ -1430,14 +1692,8 @@ class UpdateAllSku
                     "canto_md_id" => $canto_media_id[$vv],
                     "is_import" => 0,
                 ];
-                $data_image_data = [
-                    'sku' => $product_sku_key,
-                    'message' => $image_line,
-                    'data_type' => '1',
-                    'media_id' => $canto_media_id[$vv],
-                    'lable' => 1
-                ];
-                $this->getInsertDataTable($data_image_data);
+                // Logging is done once per SKU after the loop (grouped), so the
+                // sync log matches the manual sync ("N assets" in one row).
                 $image_detail = $this->stripRolesFromEarlierImages(
                     $image_detail,
                     $new_magento_role_option_array,
@@ -1445,7 +1701,6 @@ class UpdateAllSku
                 );
             } elseif (!empty($image_line)) {
                 $item_url = explode("@@", $image_line);
-                $media_video_explode = explode("/", $item_url[0]);
                 $video_detail[] = [
                     "item_url" => $item_url[0],
                     "image_role" => null,
@@ -1453,14 +1708,6 @@ class UpdateAllSku
                     "thum_url" => $item_url[1],
                     "canto_md_id" => $canto_media_id[$vv],
                 ];
-                $data_video_data = [
-                    'sku' => $product_sku_key,
-                    'message' => $item_url[0],
-                    'data_type' => '3',
-                    'media_id' => $media_video_explode[5],
-                    'lable' => 1
-                ];
-                $this->getInsertDataTable($data_video_data);
             }
         }
         $image_detail = $this->applyDefaultBaseRoles($image_detail);
@@ -1475,9 +1722,9 @@ class UpdateAllSku
             $media_id[] = $img['canto_md_id'];
         }
         $this->getInsertMedaiDataTable($product_sku_key, $media_id, $product_ids, $storeId);
-        $image_value_array = implode(',', $image);
         $flag = $this->getMediaFlag($type);
         $new_value_array = json_encode($both_merge, true);
+        $this->logSyncedAssets($product_sku_key, $both_merge);
 
         $updated_values = [
             'canto_multi_img' => $new_value_array,
@@ -1489,6 +1736,44 @@ class UpdateAllSku
             $updated_values,
             $storeId
         );
+    }
+
+    /**
+     * Write one grouped Synchronization-Log row per media type for a SKU, so the log
+     * reads the same whether the sync ran from the cron or a manual run ("N assets"
+     * in one row instead of one row per asset).
+     *
+     * @param string $sku
+     * @param array $mergedItems each has item_type + item_url
+     * @return void
+     */
+    private function logSyncedAssets($sku, array $mergedItems)
+    {
+        $imageUrls = [];
+        $videoUrls = [];
+        foreach ($mergedItems as $item) {
+            if (($item['item_type'] ?? '') === 'VIDEO') {
+                $videoUrls[] = $item['item_url'] ?? '';
+            } else {
+                $imageUrls[] = $item['item_url'] ?? '';
+            }
+        }
+        if (!empty($imageUrls)) {
+            $this->getInsertDataTable([
+                'sku' => $sku,
+                'message' => implode(',', $imageUrls),
+                'data_type' => '1',
+                'lable' => 1
+            ]);
+        }
+        if (!empty($videoUrls)) {
+            $this->getInsertDataTable([
+                'sku' => $sku,
+                'message' => implode(',', $videoUrls),
+                'data_type' => '3',
+                'lable' => 1
+            ]);
+        }
     }
 
     /**

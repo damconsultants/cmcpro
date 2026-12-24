@@ -5,6 +5,33 @@
             <set_limit_product_sku>
                 <product_sku_limt>50</product_sku_limt>
             </set_limit_product_sku>
+            <update_all_canto>
+                <update_all_enable>1</update_all_enable>
+            </update_all_canto>
+            <nightly_reconcile>
+                <reconcile_enable>0</reconcile_enable>
+            </nightly_reconcile>
         </cronimageconfig>
+        <cantowebhook>
+            <webhook_cron>
+                <webhook_limit>10</webhook_limit>
+            </webhook_cron>
+        </cantowebhook>
+        <crontab>
+            <default>
+                <jobs>
+                    <damConsultants_canto_update_sku_all>
+                        <schedule>
+                            <cron_expr>*/7 * * * *</cron_expr>
+                        </schedule>
+                    </damConsultants_canto_update_sku_all>
+                    <damConsultants_canto_webhook_changes>
+                        <schedule>
+                            <cron_expr>*/30 * * * *</cron_expr>
+                        </schedule>
+                    </damConsultants_canto_webhook_changes>
+                </jobs>
+            </default>
+        </crontab>
     </default>
 </config>

@@ -5,6 +5,11 @@ namespace DamConsultants\Cmcpro\Controller\Adminhtml\Index;
 class Grid extends \Magento\Backend\App\Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::sync';
+
+    /**
      * @var \Magento\Framework\View\Result\PageFactory
      */
     protected $resultPageFactory = false;

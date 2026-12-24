@@ -7,6 +7,11 @@ use Magento\Backend\App\Action\Context;
 class DeleteSkuData extends Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::delete';
+
+    /**
      * @var $cantoSycDataFactory
      */
     public $magentoSku;

@@ -26,7 +26,7 @@ class SkuDataProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
         array $meta = [],
         array $data = []
     ) {
-        $collection = $MagentoSkuCollectionFactory;
+        $this->collection = $MagentoSkuCollectionFactory->create();
         parent::__construct(
             $name,
             $primaryFieldName,
@@ -34,6 +34,5 @@ class SkuDataProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
             $meta,
             $data
         );
-        return $this->collection = $MagentoSkuCollectionFactory->create();
     }
 }

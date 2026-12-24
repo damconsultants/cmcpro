@@ -25,9 +25,18 @@ class AutoAddFromMagento
     private const RESET_CHUNK_SIZE = 1000;
 
     /**
+     * Hard cap of SKUs processed in one cron run
+     */
+    private const RUN_LIMIT = 100;
+
+    /**
      * @var \Psr\Log\LoggerInterface
      */
     protected $logger;
+    /**
+     * @var \DamConsultants\Cmcpro\Model\AssetCache
+     */
+    protected $assetCache;
     /**
      * @var $cantoMediaTable
      */
@@ -108,7 +117,8 @@ class AutoAddFromMagento
         Action $action,
         MetaPropertyCollectionFactory $metaPropertyCollectionFactory,
         CantoFactory $canto,
-        \Magento\Framework\App\ResourceConnection $resource
+        \Magento\Framework\App\ResourceConnection $resource,
+        \DamConsultants\Cmcpro\Model\AssetCache $assetCache
     ) {
         $this->logger = $logger;
         $this->_productRepository = $productRepository;
@@ -122,6 +132,7 @@ class AutoAddFromMagento
         $this->storeManagerInterface = $storeManagerInterface;
         $this->canto = $canto;
         $this->_resource = $resource;
+        $this->assetCache = $assetCache;
     }
 
     /**
@@ -210,7 +221,7 @@ class AutoAddFromMagento
             )
             ->addAttributeToFilter('type_id', ['neq' => "configurable"]);
 
-        return $this->fetchColumn($product_collection, 'e.sku');
+        return $this->fetchColumn($product_collection, 'e.sku', self::RUN_LIMIT);
     }
 
     /**
@@ -251,9 +262,10 @@ class AutoAddFromMagento
      *
      * @param \Magento\Catalog\Model\ResourceModel\Product\Collection $product_collection
      * @param string $column
+     * @param int|null $limit
      * @return array
      */
-    private function fetchColumn($product_collection, $column): array
+    private function fetchColumn($product_collection, $column, $limit = null): array
     {
         $select = clone $product_collection->getSelect();
         $select->reset(Select::COLUMNS)
@@ -263,6 +275,9 @@ class AutoAddFromMagento
             ->columns(['value' => $column])
             ->distinct(true)
             ->order('e.entity_id ASC');
+        if ($limit !== null) {
+            $select->limit($limit);
+        }
 
         return $product_collection->getConnection()->fetchCol($select);
     }
@@ -401,6 +416,35 @@ class AutoAddFromMagento
     }
 
     /**
+     * Write one grouped log row per media type for a SKU, so the Replace Cron log
+     * reads the same as the other grids ("N assets" in one row, not one per asset).
+     *
+     * @param string $sku
+     * @param array $imageItems each has item_url
+     * @param array $videoItems each has item_url
+     * @return void
+     */
+    private function logGroupedAssets($sku, array $imageItems, array $videoItems)
+    {
+        if (!empty($imageItems)) {
+            $this->getInsertDataTable([
+                'sku' => $sku,
+                'message' => implode(',', array_column($imageItems, 'item_url')),
+                'media_id' => '',
+                'data_type' => '1'
+            ]);
+        }
+        if (!empty($videoItems)) {
+            $this->getInsertDataTable([
+                'sku' => $sku,
+                'message' => implode(',', array_column($videoItems, 'item_url')),
+                'media_id' => '',
+                'data_type' => '3'
+            ]);
+        }
+    }
+
+    /**
      * Is Json
      *
      * @param string $sku
@@ -441,19 +485,29 @@ class AutoAddFromMagento
     }
 
     /**
-     * Is Json
+     * Remove media table rows for the SKU whose media_id is not in the kept list.
+     * Call once per SKU with the complete list of media ids that must survive;
+     * an empty list is a no-op (nothing is known to survive, so nothing is removed).
      *
      * @param string $sku
-     * @param string $media_id
-     * @return $this
+     * @param array $keep_media_ids
+     * @return void
      */
-    public function getDeleteMedaiDataTable($sku, $media_id)
+    public function getDeleteMedaiDataTable($sku, $keep_media_ids)
     {
-        $model = $this->cantoMediaTableCollectionFactory->create()->addFieldToFilter('sku', ['eq' => [$sku]])->load();
+        $keep_media_ids = array_values(array_filter(
+            (array)$keep_media_ids,
+            fn($m_id) => $m_id !== null && $m_id !== ''
+        ));
+        if (empty($keep_media_ids)) {
+            return;
+        }
+        $model = $this->cantoMediaTableCollectionFactory->create();
+        $model->addFieldToFilter('sku', ['eq' => [$sku]]);
+        $model->addFieldToFilter('media_id', ['nin' => $keep_media_ids]);
+        $model->load();
         foreach ($model as $mdata) {
-            if ($mdata['media_id'] != $media_id) {
-                $this->cantoMediaTable->create()->load($mdata['id'])->delete();
-            }
+            $this->cantoMediaTable->create()->load($mdata['id'])->delete();
         }
     }
 
@@ -468,15 +522,10 @@ class AutoAddFromMagento
     {
         $data_arr = [];
         $data_val_arr = [];
-        $role_added = false;
         foreach ($assets as $asset) {
             $entry = $this->buildAssetItem($asset, $collection_data_slug_val, $current_sku);
             if ($entry === null) {
                 continue;
-            }
-            if ($entry['type'] == "image" && !$role_added) {
-                $entry['magento_image_role'] = ["Base", "Small", "Thumbnail", "Swatch"];
-                $role_added = true;
             }
             $data_arr[] = $current_sku;
             $data_val_arr[] = $entry;
@@ -498,8 +547,28 @@ class AutoAddFromMagento
     {
         $asset_url = $asset['url'] ?? [];
         $additional = $asset['additional'] ?? [];
+        // CMP-769: honour the Canto "Sync to Product Record" flag — when mapped
+        // (system_slug "sync_flag"), only assets marked "Yes" sync; No/unset are skipped.
+        $sync_property = $collection_data_slug_val['sync_flag']['property_name'] ?? '';
+        if ($sync_property !== '') {
+            $sync_value = $additional[$sync_property] ?? '';
+            if (is_array($sync_value)) {
+                $sync_value = implode(' ', $sync_value);
+            }
+            if (strcasecmp(trim((string) $sync_value), 'Yes') !== 0) {
+                return null;
+            }
+        }
+        $role_property = $collection_data_slug_val['image_role']['property_name'] ?? '';
         $alt_property = $collection_data_slug_val['alt_text']['property_name'] ?? '';
+        $asset_type_property = $collection_data_slug_val['asset_type']['property_name'] ?? '';
+        $asset_type_value = $additional[$asset_type_property] ?? '';
+        if (is_array($asset_type_value)) {
+            $asset_type_value = implode(' ', $asset_type_value);
+        }
+        $asset_type_value = trim((string)$asset_type_value);
 
+        $roles = array_values(array_filter((array)($additional[$role_property] ?? [])));
         $alt_text = $additional[$alt_property] ?? ($asset['altText'] ?? '');
         if (is_array($alt_text)) {
             $alt_text = implode(' ', $alt_text);
@@ -515,6 +584,7 @@ class AutoAddFromMagento
 
         if ($asset['scheme'] == "image") {
             $item['url'] = [($asset_url['directUrlPreview'] ?? "") . "\n"];
+            $item['magento_image_role'] = $roles;
             $item['type'] = "image";
             return $item;
         }
@@ -530,7 +600,10 @@ class AutoAddFromMagento
         if (empty($asset_url['directUrlOriginal'])) {
             return null;
         }
-        $item['url'] = [$asset_url['directUrlOriginal'] . '??' . ($asset['name'] ?? '') . "\n"];
+        // 3rd ?? part = asset type, for the CMP-769 document file name.
+        $item['url'] = [
+            $asset_url['directUrlOriginal'] . '??' . ($asset['name'] ?? '') . '??' . $asset_type_value . "\n"
+        ];
         $item['type'] = "document";
         return $item;
     }
@@ -669,6 +742,9 @@ class AutoAddFromMagento
         $all_item_url = [];
         $all_video_url = [];
         $item_old_value = json_decode($image_value, true);
+        if (!is_array($item_old_value)) {
+            $item_old_value = [];
+        }
         if (count($item_old_value) > 0) {
             foreach ($item_old_value as $img) {
                 if ($img['item_type'] == 'IMAGE') {
@@ -715,13 +791,7 @@ class AutoAddFromMagento
                         "canto_md_id" => $canto_media_ids[$vv],
                         "is_import" => 0
                     ];
-                    $data_image_data = [
-                        'sku' => $product_sku_key,
-                        'message' => $new_image_value,
-                        'media_id' => $canto_media_ids[$vv],
-                        'data_type' => '1'
-                    ];
-                    $this->getInsertDataTable($data_image_data);
+                    // Logging is grouped once per SKU after the loop (see below).
                     $item_old_value = $this->stripRolesFromAllImages(
                         $item_old_value,
                         $new_magento_role_option_array,
@@ -753,16 +823,11 @@ class AutoAddFromMagento
                         "thum_url" => $thum_url[1],
                         "canto_md_id" => $canto_media_ids[$vv]
                     ];
-                    $data_image_data = [
-                        'sku' => $product_sku_key,
-                        'message' => $item_url[0],
-                        'media_id' => $canto_media_ids[$vv],
-                        'data_type' => '3'
-                    ];
-                    $this->getInsertDataTable($data_image_data);
                 }
             }
         }
+        // Grouped log of the assets newly added this run (one row per type).
+        $this->logGroupedAssets($product_sku_key, $diff_image_detail, $diff_video_detail);
         $image_detail = $this->applyDefaultBaseRoles($image_detail);
         $image_detail = $this->removePlaceholderRoles($image_detail);
 
@@ -777,8 +842,7 @@ class AutoAddFromMagento
         }
         $dv_media_id = [];
         if (count($diff_video_detail) > 0) {
-            // Iterates the image diff list (same as before)
-            foreach ($diff_image_detail as $d_video) {
+            foreach ($diff_video_detail as $d_video) {
                 $dv_media_id[] =  $d_video['canto_md_id'];
             }
             $this->getInsertMedaiDataTable($product_sku_key, $dv_media_id, $storeId, $product_ids);
@@ -795,9 +859,8 @@ class AutoAddFromMagento
             }
         }
         if (count($video_detail) > 0) {
-            // Loop variable reuses $video (same as before)
-            foreach ($video_detail as $video) {
-                $video[] = $video['item_url'];
+            foreach ($video_detail as $video_row) {
+                $video[] = $video_row['item_url'];
             }
         }
         foreach ($item_old_value as $key1 => $img) {
@@ -847,9 +910,11 @@ class AutoAddFromMagento
         foreach ($array_merge as $img) {
             $types[] = $img['item_type'];
             $m_id[] = $img['canto_md_id'];
-            $this->getDeleteMedaiDataTable($product_sku_key, $img['canto_md_id']);
         }
-        $this->getInsertMedaiDataTable($product_sku_key, $d_media_id, $storeId, $product_ids);
+        // One cleanup per SKU keeping every media id that survives the merge,
+        // then make sure every kept id is present in the media table
+        $this->getDeleteMedaiDataTable($product_sku_key, $m_id);
+        $this->getInsertMedaiDataTable($product_sku_key, $m_id, $storeId, $product_ids);
         $flag = $this->getMediaFlag($types);
         $new_value_array = json_encode($array_merge, true);
         $updated_values = [
@@ -896,20 +961,30 @@ class AutoAddFromMagento
             if (!isset($doc_parts[1]) || !isset($canto_media_ids[$vv])) {
                 continue;
             }
+            // Download the PDF locally under the CMP-769 name and serve the local copy.
+            $asset_type = isset($doc_parts[2]) ? trim($doc_parts[2]) : '';
+            $doc_file_name = str_replace(
+                ' ',
+                '_',
+                $canto_media_ids[$vv] . '_' . $product_sku_key . '_' . $asset_type . '_' . trim($doc_parts[1])
+            );
+            if (strtolower(substr($doc_file_name, -4)) !== '.pdf') {
+                $doc_file_name .= '.pdf';
+            }
             $doc_detail[] = [
-                "item_url" => $doc_parts[0],
+                "item_url" => $this->assetCache->getLocalDocUrl(trim($doc_parts[0]), $doc_file_name),
                 "item_type" => 'DOCUMENT',
                 "doc_name" => $doc_parts[1],
                 "canto_md_id" => $canto_media_ids[$vv]
             ];
-            $data_doc_value = [
+        }
+        if (!empty($doc_detail)) {
+            $this->getInsertDataTable([
                 'sku' => $product_sku_key,
-                'message' => $doc_parts[0],
-                'data_type' => '2',
-                'media_id' => $canto_media_ids[$vv],
-                'lable' => 1
-            ];
-            $this->getInsertDataTable($data_doc_value);
+                'message' => implode(',', array_column($doc_detail, 'item_url')),
+                'media_id' => '',
+                'data_type' => '2'
+            ]);
         }
         $new_value_array = json_encode($doc_detail, true);
         $this->action->updateAttributes(

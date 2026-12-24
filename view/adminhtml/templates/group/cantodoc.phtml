@@ -15,77 +15,6 @@ $formNameEscaped = $blockj->escapeHtmlAttr($blockj->getFormName());
 
 ?>
 
-<style>
-    .success-msg-sync,
-    .error-msg-sync {
-        margin: 10px 0;
-        padding: 10px;
-        border-radius: 3px 3px 3px 3px;
-    }
-
-    .success-msg-sync {
-        color: #270;
-        background-color: #DFF2BF;
-    }
-
-    .error-msg-sync {
-        color: #D8000C;
-        background-color: #FFBABA;
-    }
-
-    table{
-        display: table;
-        border-collapse: separate;
-        box-sizing: border-box;
-        text-indent: initial;
-        border-spacing: 2px;
-        border-color: grey;
-    }
-    .dynamic-row th{
-        color: #303030;
-        font-size: 1.4rem;
-        font-weight: 600;
-        background-color: #efefef;
-        border: 0;
-        border-bottom: 1px solid #fff;
-        padding: 16px;
-        text-align: left;
-        vertical-align: top;
-    }
-    .admin__control-textarea{
-        height: 135px;
-    }
-    tr {
-        display: table-row;
-        vertical-align: inherit;
-        border-color: inherit;
-    }
-    td, th {
-        padding: 16px;
-        width: 500px;
-    }
-    .url{
-        background-color: #fff;
-        border: 1px solid #adadad;
-        border-radius: 1px;
-        box-shadow: none;
-        color: #303030;
-        font-size: 1.4rem;
-        font-weight: 400;
-        height: 40px;
-        line-height: 1.36;
-        padding: -3.4rem 1rem 0.6rem;
-        transition: border-color .1s linear;
-        vertical-align: baseline;
-        width: 100%;
-    }
-    #external_document{
-        background-color: #eb5202;
-        border-color: #eb5202;
-        color: #ffffff;
-        text-shadow: 1px 1px 0 rgb(0 0 0 / 25%);
-    }
-</style>
 <div class="success-msg-sync" style="display:none;"></div>
 <div class="error-msg-sync" style="display:none;"></div>
 <div class="row">
@@ -114,13 +43,16 @@ $formNameEscaped = $blockj->escapeHtmlAttr($blockj->getFormName());
     <div id="compactViewContainerDoc"></div>
 </div>
 <input type="hidden" id="p_eid" value="<?= $escaper->escapeHtml($entity_id); ?>">
-<input type="hidden" id="ajax_baseurl" value="<?= $escaper->escapeUrl($block->getBaseUrl() . 'canto/index'); ?>">
 <input type="hidden" id="form_keys" value="<?= $escaper->escapeHtml($block->getFormKey()); ?>">
 
 <script>
-    var drag_img = "<?= $escaper->escapeHtml($block->getDrag()); ?>";
-    var delete_icon = "<?= $escaper->escapeHtml($block->getDelete()); ?>";
-    var add_temp_data = '<?= $escaper->escapeUrl($block->getBaseUrl()."canto/product/adddocdata") ?>';
+    var drag_img = "<?= $escaper->escapeJs($block->getDrag()); ?>";
+    var delete_icon = "<?= $escaper->escapeJs($block->getDelete()); ?>";
+    var add_temp_data = '<?= $escaper->escapeJs($block->getUrl('canto/index/adddocdatas')) ?>';
+
+    var cmcproEscapeDocHtml = function (value) {
+        return jQuery('<div>').text(value == null ? '' : String(value)).html().replace(/"/g, '&quot;');
+    };
     jQuery(document).on('click','.canto_url_doc button',function(){
         var old_selected_canto_doc = [];
         
@@ -172,15 +104,15 @@ $formNameEscaped = $blockj->escapeHtmlAttr($blockj->getFormName());
             var original_item_url = img_data.item_url;
             
             content += '<tr style="background: #efefef;"><td>'
-            content += '<img src ="'+drag_img+'"></td><td>'
+            content += '<img src ="'+cmcproEscapeDocHtml(drag_img)+'"></td><td>'
             content += '<input class="url canto_selected_doc"'+
                         'type="text" data-index="'+i+'"'+
                         'id="textboxId_'+i+'"'+
-                        'data-imgType="'+select_item_type+'"'+
-                        'value="'+original_item_url+'">'
+                        'data-imgType="'+cmcproEscapeDocHtml(select_item_type)+'"'+
+                        'value="'+cmcproEscapeDocHtml(original_item_url)+'">'
             content += '</td>'
             content += '<td><a href="#" class="btnDelete_'+i+'">'+
-                        '<img src ="'+ delete_icon +'" height="25" width="25">'+
+                        '<img src ="'+ cmcproEscapeDocHtml(delete_icon) +'" height="25" width="25">'+
                         '</a></td></tr>';
             jQuery("#sortable").on('click','.btnDelete_'+i,function(){
                        jQuery(this).closest('tr').remove();
@@ -203,7 +135,9 @@ $formNameEscaped = $blockj->escapeHtmlAttr($blockj->getFormName());
             );
             
             var cantoConfig = window.cantoUcConfig || {};
-            var docicon = "https://img.icons8.com/cotton/2x/regular-document.png";
+            var docicon = '<?= $escaper->escapeJs(
+                $block->getViewFileUrl('DamConsultants_Cmcpro::cantoAssets/icon/Extension.png')
+            ) ?>';
 
             jQuery("body").trigger("contentUpdated");
             modal({
@@ -253,15 +187,15 @@ $formNameEscaped = $blockj->escapeHtmlAttr($blockj->getFormName());
                     var input_id = "canto_doc_" + asset.id;
                     total_docs++;
 
-                    type_design += '<h3 class="canto-asset-title">' + $("<div>").text(asset.name || asset.id).html() +
-                        ' <span>(' + asset.id + ')</span> <em>' + String(asset.scheme).toUpperCase() + '</em></h3>' +
+                    type_design += '<h3 class="canto-asset-title">' + cmcproEscapeDocHtml(asset.name || asset.id) +
+                        ' <span>(' + cmcproEscapeDocHtml(asset.id) + ')</span> <em>' + cmcproEscapeDocHtml(String(asset.scheme).toUpperCase()) + '</em></h3>' +
                         '<div class="main-one image-boxs">' +
                         '<div class="m-box">' +
-                        '<div class="m-img"><img src="' + preview_url + '"></div>' +
+                        '<div class="m-img"><img src="' + cmcproEscapeDocHtml(preview_url) + '"></div>' +
                         '<div class="m-content">' +
-                        '<input type="checkbox" class="image_types" id="' + input_id + '"' +
-                        ' data-url="' + doc_url + '" checked>' +
-                        '<label for="' + input_id + '">Document</label>' +
+                        '<input type="checkbox" class="image_types" id="' + cmcproEscapeDocHtml(input_id) + '"' +
+                        ' data-url="' + cmcproEscapeDocHtml(doc_url) + '" checked>' +
+                        '<label for="' + cmcproEscapeDocHtml(input_id) + '">Document</label>' +
                         '</div>' +
                         '</div>' +
                         '</div>';
@@ -317,14 +251,14 @@ $formNameEscaped = $blockj->escapeHtmlAttr($blockj->getFormName());
 
                     console.log(input_field_val);
                     content = '<tr style="background: #efefef;" data-index="'+i+'"><td>'
-                    content += '<img src ="'+drag_img+'"></td><td>'
+                    content += '<img src ="'+cmcproEscapeDocHtml(drag_img)+'"></td><td>'
                     content += '<input class="url canto_selected_doc"'+
                                 'type="text" data-index="'+i+'"'+
-                                'data-imgType="'+select_item_type+'"'+
+                                'data-imgType="'+cmcproEscapeDocHtml(select_item_type)+'"'+
                                 'id="textboxId_'+i+'"'+
-                                'value="'+item_v_url+'"></td>'
+                                'value="'+cmcproEscapeDocHtml(item_v_url)+'"></td>'
                     content += '<td><a href="#" class="btnDelete_'+i+'">'+
-                                '<img src ="'+delete_icon+'" height="25" width="25">'+
+                                '<img src ="'+cmcproEscapeDocHtml(delete_icon)+'" height="25" width="25">'+
                                 '</a></td></tr>';
                     jQuery("#sortable").on('click','.btnDelete_'+i,function(){
                            jQuery(this).closest('tr').remove();
@@ -361,14 +295,15 @@ $formNameEscaped = $blockj->escapeHtmlAttr($blockj->getFormName());
                 }catch(err){
                     document.cookie = "doc_coockie_id=" + doc_coockie_id + "; path=/;";
                 }
-                var product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+                var product_id = '<?= $escaper->escapeJs($product_id); ?>';
                 $.ajax({
                     url: add_temp_data,
                     showLoader: true,
                     data: {
                         product_id: product_id,
                         doc:myJsonString,
-                        doc_coockie_id:doc_coockie_id
+                        doc_coockie_id:doc_coockie_id,
+                        form_key: window.FORM_KEY
                     },
                     success: function (res) {
                     },

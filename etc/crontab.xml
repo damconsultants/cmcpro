@@ -11,10 +11,16 @@
 			<config_path>crontab/default/jobs/damConsultants_canto_delete_cron/schedule/cron_expr</config_path>
 		</job>
 		<job instance="DamConsultants\Cmcpro\Cron\ScriptRunOneTimeForAddMediaIdinTable" method="execute" name="damConsultants_canto_ScriptRunOneTimeForAddMediaIdinTable">
-			<schedule>*/10 * * * *</schedule>
+			<schedule>0 3 * * *</schedule>
 		</job>
 		<job instance="DamConsultants\Cmcpro\Cron\UpdateAllSku" method="execute" name="damConsultants_canto_update_sku_all">
-			<schedule>*/7 * * * *</schedule>
+			<config_path>crontab/default/jobs/damConsultants_canto_update_sku_all/schedule/cron_expr</config_path>
 		</job>
-	</group> 
+		<job instance="DamConsultants\Cmcpro\Cron\WebhookChanges" method="execute" name="damConsultants_canto_webhook_changes">
+			<config_path>crontab/default/jobs/damConsultants_canto_webhook_changes/schedule/cron_expr</config_path>
+		</job>
+		<job instance="DamConsultants\Cmcpro\Cron\NightlyReconcile" method="execute" name="damConsultants_canto_nightly_reconcile">
+			<schedule>0 2 * * *</schedule>
+		</job>
+	</group>
 </config>

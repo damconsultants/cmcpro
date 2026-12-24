@@ -1,0 +1,23 @@
+interface ProductInterface {
+    cmcpro_media: [CmcproMediaItem] @resolver(class: "DamConsultants\\Cmcpro\\Model\\Resolver\\Product\\Media") @doc(description: "Cmcpro images and videos of the product.")
+    cmcpro_documents: [CmcproDocument] @resolver(class: "DamConsultants\\Cmcpro\\Model\\Resolver\\Product\\Documents") @doc(description: "Cmcpro documents of the product.")
+    cmcpro_use_cdn: Boolean @resolver(class: "DamConsultants\\Cmcpro\\Model\\Resolver\\Product\\Flag") @doc(description: "Use only Cmcpro image on front side.")
+    cmcpro_use_both_image: Boolean @resolver(class: "DamConsultants\\Cmcpro\\Model\\Resolver\\Product\\Flag") @doc(description: "Use Cmcpro image as well as local folder image.")
+}
+
+type CmcproMediaItem {
+    url: String @doc(description: "Image or video URL.")
+    thumbnail_url: String @doc(description: "Thumbnail URL.")
+    type: String @doc(description: "IMAGE or VIDEO.")
+    alt_text: String
+    roles: [String] @doc(description: "Base, Small, Thumbnail, Swatch.")
+    position: Int
+    is_main: Boolean
+    media_id: String
+}
+
+type CmcproDocument {
+    url: String
+    name: String
+    media_id: String
+}

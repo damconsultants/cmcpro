@@ -5,7 +5,7 @@ namespace DamConsultants\Cmcpro\Observer;
 use Magento\Catalog\Model\Category;
 use Magento\Framework\Event\ObserverInterface;
 
-class Categorysaveafter implements ObserverInterface
+class CategorySaveAfter implements ObserverInterface
 {
     /**
      * @var $helper
@@ -13,7 +13,7 @@ class Categorysaveafter implements ObserverInterface
     protected $_datahelper;
 
     /**
-     * Categorysaveafter
+     * CategorySaveAfter
      * @param \DamConsultants\Cmcpro\Helper\Data $dataHelper
      */
     public function __construct(
@@ -52,7 +52,7 @@ class Categorysaveafter implements ObserverInterface
             $category_description = array_filter($url_data);
             $api_call = $this->_datahelper->getCheckCanto();
             $api_response = json_decode($api_call, true);
-            if (isset($api_response['status']) == 1) {
+            if (isset($api_response['status']) && $api_response['status'] == 1) {
                 $assets = $this->_datahelper->getCantoDataCmsPage($categoryUrl, $category_description);
             }
         }

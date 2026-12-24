@@ -7,6 +7,7 @@
             var product_sku_1 = $('textarea#cantosyncdatawithout_canto_sync_data_without_select_sku_1').val();
             var params = {
                 product_sku_1: product_sku_1,
+                form_key: window.FORM_KEY
             };
             new Ajax.Request('<?= /* @noEscape */ $block->getAjaxUrl() ?>', {
                 parameters: params,

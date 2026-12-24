@@ -23,13 +23,13 @@ class SyncAllButton extends Field
      */
     protected $HelperBackend;
     /**
-     * @var $_toHtml
+     * @var string
      */
-    protected $_toHtml;
+    protected $buttonHtml;
     /**
-     * @var $getUrl
+     * @var string
      */
-    protected $getUrl;
+    protected $ajaxUrl;
 
     /**
      * Sync Button

@@ -8,6 +8,11 @@ use DamConsultants\Cmcpro\Model\ResourceModel\Collection\CantoMediaTableCollecti
 class Psku extends \Magento\Backend\App\Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::import';
+
+    /**
      * @var \Magento\Framework\View\Result\PageFactory
      */
     protected $resultPageFactory = false;
@@ -35,6 +40,10 @@ class Psku extends \Magento\Backend\App\Action
      * @var _cantosycData
      */
     protected $_cantosycData;
+    /**
+     * @var \DamConsultants\Cmcpro\Model\AssetCache
+     */
+    protected $assetCache;
     /**
      * @var metaPropertyCollectionFactory
      */
@@ -79,7 +88,8 @@ class Psku extends \Magento\Backend\App\Action
         MetaPropertyCollectionFactory $metaPropertyCollectionFactory,
         \DamConsultants\Cmcpro\Helper\Data $DataHelper,
         \Magento\Framework\Controller\Result\JsonFactory $jsonFactory,
-        \Magento\Framework\App\ResourceConnection $resource
+        \Magento\Framework\App\ResourceConnection $resource,
+        \DamConsultants\Cmcpro\Model\AssetCache $assetCache
     ) {
         parent::__construct($context);
         $this->resultJsonFactory = $jsonFactory;
@@ -92,6 +102,7 @@ class Psku extends \Magento\Backend\App\Action
         $this->_cantosycData = $cantosycData;
         $this->_productRepository = $productRepository;
         $this->product = $product;
+        $this->assetCache = $assetCache;
     }
     /**
      * Execute
@@ -146,7 +157,6 @@ class Psku extends \Magento\Backend\App\Action
             }
 
             $response = json_decode($get_data, true);
-            //echo "<pre>"; print_r($response); exit;
             if (($response['status'] ?? 0) != 1) {
                 $this->insertLog($sku, $response['message'] ?? 'Please Select The Metaproperty First.....');
                 return $result->setData([
@@ -271,10 +281,34 @@ class Psku extends \Magento\Backend\App\Action
             'sku' => $insert_data['sku'],
             'canto_sync_data' => $insert_data['message'],
             'canto_data_type' => $insert_data['data_type'],
+            'sync_source' => 'manual',
             'lable' => $insert_data['lable']
         ];
         $model->setData($data_image_data);
         $model->save();
+    }
+
+    /**
+     * Download a Canto document under the CMP-769 name and return its local media URL.
+     *
+     * @param string $remoteUrl
+     * @param string $sourceName
+     * @param string $assetType
+     * @param string $sku
+     * @param string $assetId
+     * @return string
+     */
+    private function localDocUrl($remoteUrl, $sourceName, $assetType, $sku, $assetId)
+    {
+        $fileName = str_replace(
+            ' ',
+            '_',
+            $assetId . '_' . $sku . '_' . trim((string)$assetType) . '_' . trim((string)$sourceName)
+        );
+        if (strtolower(substr($fileName, -4)) !== '.pdf') {
+            $fileName .= '.pdf';
+        }
+        return $this->assetCache->getLocalDocUrl(trim((string)$remoteUrl), $fileName);
     }
     /**
      * Is Json
@@ -332,6 +366,29 @@ class Psku extends \Magento\Backend\App\Action
             }
         }
     }
+
+    /**
+     * Delete specific media-id tracking rows for a sku (used when an asset was
+     * removed in Cmcpro so it no longer lingers in the mapping table on re-sync).
+     *
+     * @param string $sku
+     * @param array $mediaIds
+     * @return void
+     */
+    private function removeMediaDataRows($sku, array $mediaIds)
+    {
+        $mediaIds = array_values(array_filter(array_map('trim', $mediaIds)));
+        if (empty($mediaIds)) {
+            return;
+        }
+        $collection = $this->cantoMediaTableCollectionFactory->create()
+            ->addFieldToFilter('sku', ['eq' => $sku])
+            ->addFieldToFilter('media_id', ['in' => $mediaIds]);
+        foreach ($collection as $row) {
+            $this->cantoMediaTable->create()->load($row['id'])->delete();
+        }
+    }
+
     /**
      * Get Data Item
      *
@@ -347,8 +404,35 @@ class Psku extends \Magento\Backend\App\Action
         $doc_data_arr = [];
         $doc_val_arr = [];
         $result = $this->resultJsonFactory->create();
-        $role_added = false;
+        $role_property = $collection_data_slug_val['image_role']['property_name'] ?? '';
         $alt_property = $collection_data_slug_val['alt_text']['property_name'] ?? '';
+        $asset_type_property = $collection_data_slug_val['asset_type']['property_name'] ?? '';
+
+        // CMP-769: honour the Canto "Sync to Product Record" flag. When that property is
+        // mapped (system_slug "sync_flag"), keep only assets explicitly marked "Yes";
+        // No/unset assets are dropped up front so they are excluded from both the sync and
+        // the all_current_ids prune list (otherwise a previously-synced one would linger).
+        $sync_property = $collection_data_slug_val['sync_flag']['property_name'] ?? '';
+        if ($sync_property !== '') {
+            $assets = array_values(array_filter($assets, function ($a) use ($sync_property) {
+                $v = $a['additional'][$sync_property] ?? '';
+                if (is_array($v)) {
+                    $v = implode(' ', $v);
+                }
+                return strcasecmp(trim((string) $v), 'Yes') === 0;
+            }));
+        }
+
+        // Every Cmcpro media id this SKU currently has (all types). Used on re-sync
+        // to drop items that were deleted in Cmcpro (e.g. a removed video) instead
+        // of keeping them forever. The vendor API returns all asset types, so an
+        // "image" sync still knows which videos still exist.
+        $all_current_ids = [];
+        foreach ($assets as $a) {
+            if (!empty($a['id'])) {
+                $all_current_ids[] = trim((string)$a['id']);
+            }
+        }
 
         foreach ($assets as $asset) {
             $asset_type = $asset['scheme'] ?? '';
@@ -358,7 +442,8 @@ class Psku extends \Magento\Backend\App\Action
             $asset_url = $asset['url'] ?? [];
             $additional = $asset['additional'] ?? [];
 
-            $roles = [];
+            $roles = $additional[$role_property] ?? [];
+            $roles = array_values(array_filter((array)$roles));
 
             $alt_text = $additional[$alt_property] ?? ($asset['altText'] ?? '');
             if (is_array($alt_text)) {
@@ -369,17 +454,19 @@ class Psku extends \Magento\Backend\App\Action
             if ($asset_type == "image") {
                 $url = [($asset_url['directUrlPreview'] ?? "") . "\n"];
                 $type = "image";
-                if (!$role_added) {
-                    $roles = ["Base", "Small", "Thumbnail", "Swatch"];
-                    $role_added = true;
-                }
             } elseif ($asset_type == "video") {
                 $video_link = ($asset_url['directUrlPreviewPlay'] ?? "")
                     . '@@' . ($asset_url['directUrlPreview'] ?? "");
                 $url = [$video_link . "\n"];
                 $type = "video";
             } else {
-                $url = [($asset_url['directUrlOriginal'] ?? "") . '@@' . ($asset['name'] ?? "") . "\n"];
+                $asset_type_value = $additional[$asset_type_property] ?? '';
+                if (is_array($asset_type_value)) {
+                    $asset_type_value = implode(' ', $asset_type_value);
+                }
+                // 3rd @@ part = asset type, for the CMP-769 document file name.
+                $url = [($asset_url['directUrlOriginal'] ?? "") . '@@' . ($asset['name'] ?? "")
+                    . '@@' . trim((string)$asset_type_value) . "\n"];
                 $type = "doc";
             }
 
@@ -403,7 +490,7 @@ class Psku extends \Magento\Backend\App\Action
         }
 
         if (count($data_arr) > 0) {
-            $this->getProcessItem($data_arr, $data_val_arr);
+            $this->getProcessItem($data_arr, $data_val_arr, $all_current_ids);
         }
         if (count($doc_data_arr) > 0) {
             $this->getProcessItemDoc($doc_data_arr, $doc_val_arr);
@@ -419,10 +506,12 @@ class Psku extends \Magento\Backend\App\Action
      * @param array $data_val_arr
      * @return $this
      */
-    public function getProcessItem($data_arr, $data_val_arr)
+    public function getProcessItem($data_arr, $data_val_arr, $all_current_ids = [])
     {
         $result = $this->resultJsonFactory->create();
         $image_value_details_role = [];
+        $image_alt_text = [];
+        $byn_md_id_new = [];
         $temp_arr = [];
         foreach ($data_arr as $key => $skus) {
             $temp_arr[$skus][] =  implode("", $data_val_arr[$key]["url"]);
@@ -439,7 +528,8 @@ class Psku extends \Magento\Backend\App\Action
                 $product_sku_key,
                 $mg_role,
                 $image_alt_text_value,
-                $byn_md_id_new
+                $byn_md_id_new,
+                $all_current_ids
             );
         }
     }
@@ -455,6 +545,8 @@ class Psku extends \Magento\Backend\App\Action
     {
         $result = $this->resultJsonFactory->create();
         $image_value_details_role = [];
+        $image_alt_text = [];
+        $byn_md_id_new = [];
         $temp_arr = [];
         foreach ($data_arr as $key => $skus) {
             $temp_arr[$skus][] =  implode("", $data_val_arr[$key]["url"]);
@@ -510,19 +602,20 @@ class Psku extends \Magento\Backend\App\Action
                     $doc_name = explode("@@", $doc_value);
                     $media_doc_explode = explode("/", $doc_name[0]);
                     $doc_detail[] = [
-                        "item_url" => $doc_name[0],
+                        "item_url" => $this->localDocUrl($doc_name[0], $doc_name[1], $doc_name[2] ?? '', $product_sku_key, $canto_media_id[$vv]),
                         "item_type" => 'DOCUMENT',
                         "doc_name" => $doc_name[1],
                         "canto_md_id" => $canto_media_id[$vv]
                     ];
-                    $data_doc_value = [
+                }
+                // Log once per SKU (grouped) so documents read like images ("N assets").
+                if (!empty($doc_detail)) {
+                    $this->getInsertDataTable([
                         'sku' => $product_sku_key,
-                        'message' => $doc_name[0],
+                        'message' => implode(',', array_column($doc_detail, 'item_url')),
                         'data_type' => '2',
-                        'media_id' => $canto_media_id[$vv],
                         'lable' => 1
-                    ];
-                    $this->getInsertDataTable($data_doc_value);
+                    ]);
                 }
                 $new_value_array = json_encode($doc_detail, true);
 
@@ -551,23 +644,26 @@ class Psku extends \Magento\Backend\App\Action
                         $media_doc_explode = explode("/", $item_url[0]);
                         if (!in_array($canto_media_id[$vv], $b_id)) {
                             $doc_detail[] = [
-                                "item_url" => $doc_name[0],
+                                "item_url" => $this->localDocUrl($doc_name[0], $doc_name[1], $doc_name[2] ?? '', $product_sku_key, $canto_media_id[$vv]),
                                 "item_type" => 'DOCUMENT',
                                 "doc_name" => $doc_name[1],
                                 "canto_md_id" => $canto_media_id[$vv],
                             ];
-                            $data_doc_value = [
-                                'sku' => $product_sku_key,
-                                'message' => $doc_name[0],
-                                'data_type' => '2',
-                                'media_id' => $canto_media_id[$vv],
-                                'lable' => 1
-                            ];
-                            $this->getInsertDataTable($data_doc_value);
                         }
                     }
                 }
+                // Log once per SKU (grouped) so documents read like images ("N assets").
                 $array_merg = array_merge($item_old_value, $doc_detail);
+                // Log the full current document set every sync (like images), so a
+                // re-sync still shows the documents even when nothing new was added.
+                if (!empty($array_merg)) {
+                    $this->getInsertDataTable([
+                        'sku' => $product_sku_key,
+                        'message' => implode(',', array_column($array_merg, 'item_url')),
+                        'data_type' => '2',
+                        'lable' => 1
+                    ]);
+                }
                 $new_value_array = json_encode($array_merg, true);
                 $this->productAction->updateAttributes(
                     [$product_ids],
@@ -591,13 +687,20 @@ class Psku extends \Magento\Backend\App\Action
      * @param string $canto_media_ids
      * @return $this
      */
-    public function getUpdateImage($img_json, $product_sku_key, $mg_img_role_option, $img_alt_text, $canto_media_ids)
-    {
+    public function getUpdateImage(
+        $img_json,
+        $product_sku_key,
+        $mg_img_role_option,
+        $img_alt_text,
+        $canto_media_ids,
+        $all_current_ids = []
+    ) {
         $result = $this->resultJsonFactory->create();
         $select_attribute = $this->getRequest()->getParam('select_attribute');
         $image_detail = [];
         $video_detail = [];
         $diff_image_detail = [];
+        $removed_video_media_ids = [];
         try {
             $storeId = $this->storeManagerInterface->getStore()->getId();
             $_product = $this->_productRepository->get($product_sku_key);
@@ -718,6 +821,7 @@ class Psku extends \Magento\Backend\App\Action
                         }
                         $this->getInsertMedaiDataTable($product_sku_key, $d_media_id, $product_ids, $storeId);
                     }
+                    $image = [];
                     if (count($image_detail) > 0) {
                         foreach ($image_detail as $img) {
                             $image[] = $img['item_url'];
@@ -759,6 +863,15 @@ class Psku extends \Magento\Backend\App\Action
                                 }
                             }
                         } elseif ($img['item_type'] == 'VIDEO') {
+                            // Keep a previously-synced video only if it still exists in
+                            // Cmcpro. If it was deleted there, drop it on re-sync (and
+                            // remember its media id to clean the tracking table).
+                            if (!empty($all_current_ids)
+                                && !in_array($img['canto_md_id'], $all_current_ids)
+                            ) {
+                                $removed_video_media_ids[] = $img['canto_md_id'];
+                                continue;
+                            }
                             $old_video_detail[] = [
                                 "item_url" => $img['item_url'],
                                 "image_role" => null,
@@ -768,6 +881,7 @@ class Psku extends \Magento\Backend\App\Action
                             ];
                         }
                     }
+                    $this->removeMediaDataRows($product_sku_key, $removed_video_media_ids);
                     $array_merge = array_merge($new_image_detail, $diff_image_detail);
                     $final_array_merge = array_merge($image_detail, $old_video_detail);
                     $type = [];
@@ -853,6 +967,7 @@ class Psku extends \Magento\Backend\App\Action
                     }
                     $media_id = [];
                     $image = [];
+                    $type = [];
                     foreach ($image_detail as $img) {
                         $type[] = $img['item_type'];
                         $image[] = $img['item_url'];
@@ -918,6 +1033,7 @@ class Psku extends \Magento\Backend\App\Action
                     }
                     $array_merge = array_merge($old_value_array, $video_detail);
                     $v_m_id = [];
+                    $type = [];
                     foreach ($array_merge as $img) {
                         $type[] = $img['item_type'];
                         $v_m_id[] = $img['canto_md_id'];
@@ -935,7 +1051,7 @@ class Psku extends \Magento\Backend\App\Action
                     $new_value_array = json_encode($array_merge, true);
                     $data_video_data = [
                         'sku' => $product_sku_key,
-                        'message' => $new_value_array,
+                        'message' => implode(',', array_column($array_merge, 'item_url')),
                         'data_type' => '3',
                         "lable" => "1"
                     ];
@@ -969,6 +1085,7 @@ class Psku extends \Magento\Backend\App\Action
                         }
                     }
                     $video_m_id = [];
+                    $type = [];
                     foreach ($video_detail as $img) {
                         $type[] = $img['item_type'];
                         $video_m_id[] = $img['canto_md_id'];
@@ -985,7 +1102,7 @@ class Psku extends \Magento\Backend\App\Action
                     $new_value_array = json_encode($video_detail, true);
                     $data_video_data = [
                         'sku' => $product_sku_key,
-                        'message' => $new_value_array,
+                        'message' => implode(',', array_column($video_detail, 'item_url')),
                         'data_type' => '3',
                         "lable" => "1"
                     ];
@@ -1012,19 +1129,21 @@ class Psku extends \Magento\Backend\App\Action
                         $doc_name = explode("@@", $doc_value);
                         $media_doc_explode = explode("/", $doc_name[0]);
                         $doc_detail[] = [
-                            "item_url" => $doc_name[0],
+                            "item_url" => $this->localDocUrl($doc_name[0], $doc_name[1], $doc_name[2] ?? '', $product_sku_key, $canto_media_id[$vv]),
                             "item_type" => 'DOCUMENT',
                             "doc_name" => $doc_name[1],
                             "canto_md_id" => $canto_media_id[$vv]
                         ];
                     }
                     $new_value_array = json_encode($doc_detail, true);
-                    $data_doc_value = [
-                        'sku' => $product_sku_key,
-                        'message' => $new_value_array,
-                        'data_type' => '2',
-                        "lable" => "1"
-                    ];
+                    if (!empty($doc_detail)) {
+                        $this->getInsertDataTable([
+                            'sku' => $product_sku_key,
+                            'message' => implode(',', array_column($doc_detail, 'item_url')),
+                            'data_type' => '2',
+                            'lable' => 1
+                        ]);
+                    }
                     $this->productAction->updateAttributes(
                         [$product_ids],
                         ['canto_document' => $new_value_array],
@@ -1051,23 +1170,24 @@ class Psku extends \Magento\Backend\App\Action
                             $media_doc_explode = explode("/", $item_url[0]);
                             if (!in_array($canto_media_id[$vv], $b_id)) {
                                 $doc_detail[] = [
-                                    "item_url" => $doc_name[0],
+                                    "item_url" => $this->localDocUrl($doc_name[0], $doc_name[1], $doc_name[2] ?? '', $product_sku_key, $canto_media_id[$vv]),
                                     "item_type" => 'DOCUMENT',
                                     "doc_name" => $doc_name[1],
                                     "canto_md_id" => $canto_media_id[$vv],
                                 ];
-                                $data_doc_value = [
-                                    'sku' => $product_sku_key,
-                                    'message' => $doc_name[0],
-                                    'data_type' => '2',
-                                    'media_id' => $canto_media_id[$vv],
-                                    'lable' => 1
-                                ];
-                                $this->getInsertDataTable($data_doc_value);
                             }
                         }
                     }
                     $array_merg = array_merge($item_old_value, $doc_detail);
+                    // Log the full current document set every sync (like images).
+                    if (!empty($array_merg)) {
+                        $this->getInsertDataTable([
+                            'sku' => $product_sku_key,
+                            'message' => implode(',', array_column($array_merg, 'item_url')),
+                            'data_type' => '2',
+                            'lable' => 1
+                        ]);
+                    }
                     $new_value_array = json_encode($array_merg, true);
                     $this->productAction->updateAttributes(
                         [$product_ids],
@@ -1104,14 +1224,7 @@ class Psku extends \Magento\Backend\App\Action
                                 "canto_md_id" => $canto_media_id[$vv],
                                 "is_import" => 0
                             ];
-                            $data_image_data = [
-                                'sku' => $product_sku_key,
-                                'message' => $image_value,
-                                'data_type' => '1',
-                                'media_id' => $canto_media_id[$vv],
-                                'lable' => 1
-                            ];
-                            $this->getInsertDataTable($data_image_data);
+                            // Logging is grouped once per SKU after the loop (see below).
                             $total_new_value = count($image_detail);
                             if ($total_new_value > 1) {
                                 foreach ($image_detail as $nn => $n_img) {
@@ -1136,14 +1249,6 @@ class Psku extends \Magento\Backend\App\Action
                                 "thum_url" => $item_url[1],
                                 "canto_md_id" => $canto_media_id[$vv]
                             ];
-                            $data_video_data = [
-                                'sku' => $product_sku_key,
-                                'message' => $item_url[0],
-                                'data_type' => '3',
-                                'media_id' => $media_video_explode[5],
-                                'lable' => 1
-                            ];
-                            $this->getInsertDataTable($data_video_data);
                         }
                     }
                 }
@@ -1157,6 +1262,33 @@ class Psku extends \Magento\Backend\App\Action
                     $media_id[] = $img['canto_md_id'];
                 }
                 $this->getInsertMedaiDataTable($product_sku_key, $media_id, $product_ids, $storeId);
+                // Log once per SKU (grouped) so the all-attribute sync reads like the
+                // image/doc paths ("N assets" in one row instead of one row per asset).
+                $grouped_images = [];
+                $grouped_videos = [];
+                foreach ($both_merge as $img) {
+                    if (($img['item_type'] ?? '') === 'VIDEO') {
+                        $grouped_videos[] = $img['item_url'];
+                    } else {
+                        $grouped_images[] = $img['item_url'];
+                    }
+                }
+                if (!empty($grouped_images)) {
+                    $this->getInsertDataTable([
+                        'sku' => $product_sku_key,
+                        'message' => implode(',', $grouped_images),
+                        'data_type' => '1',
+                        'lable' => 1
+                    ]);
+                }
+                if (!empty($grouped_videos)) {
+                    $this->getInsertDataTable([
+                        'sku' => $product_sku_key,
+                        'message' => implode(',', $grouped_videos),
+                        'data_type' => '3',
+                        'lable' => 1
+                    ]);
+                }
                 $image_value_array = implode(',', $image);
                 $flag = 0;
                 if (in_array("IMAGE", $type) && in_array("VIDEO", $type)) {

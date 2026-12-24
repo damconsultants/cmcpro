@@ -6,13 +6,17 @@ use Psr\Log\LoggerInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Catalog\Model\Product\Action as ProductAction;
 use Magento\Catalog\Model\ProductRepository;
-use Magento\Framework\Controller\ResultFactory;
 use DamConsultants\Cmcpro\Model\ResourceModel\Collection\DefaultMetaPropertyCollectionFactory;
 use \DamConsultants\Cmcpro\Model\DefaultMetaPropertyFactory;
 use Magento\Backend\App\Action;
 
 class SynMetaPropertys extends Action
 {
+    /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::import';
+
     /**
      * @var $_logger
      */
@@ -38,10 +42,6 @@ class SynMetaPropertys extends Action
      */
     protected $resultJsonFactory;
     /**
-     * @var $_resultRedirect
-     */
-    protected $_resultRedirect;
-    /**
      * @var $collection
      */
     protected $collection;
@@ -57,10 +57,6 @@ class SynMetaPropertys extends Action
      * @var $_productRepositoryModel
      */
     protected $_productRepositoryModel;
-    /**
-     * @var $messageManager
-     */
-    protected $messageManager;
 
     /**
      * Get
@@ -76,8 +72,6 @@ class SynMetaPropertys extends Action
      * @param ProductRepository $productRepositoryModel
      * @param ProductAction $action
      * @param \Psr\Log\LoggerInterface $logger
-     * @param ResultFactory $result
-     * @param \Magento\Framework\Message\ManagerInterface $messageManager
      */
     public function __construct(
         \Magento\Backend\App\Action\Context $context,
@@ -90,9 +84,7 @@ class SynMetaPropertys extends Action
         StoreManagerInterface $storeManager,
         ProductRepository $productRepositoryModel,
         ProductAction $action,
-        \Psr\Log\LoggerInterface $logger,
-        ResultFactory $result,
-        \Magento\Framework\Message\ManagerInterface $messageManager
+        \Psr\Log\LoggerInterface $logger
     ) {
         $this->_logger = $logger;
         $this->_productCollectionFactory = $productCollectionFactory;
@@ -100,13 +92,11 @@ class SynMetaPropertys extends Action
         $this->storeManager = $storeManager;
         $this->productAction = $action;
         $this->resultJsonFactory = $jsonFactory;
-        $this->_resultRedirect = $result;
         $this->collection = $collection;
         $this->_helperdata = $HelperData;
         $this->defaultMetaPropertyFactory = $DefaultMetaPropertyFactory;
         $this->_productRepositoryModel = $productRepositoryModel;
-        $this->messageManager = $messageManager;
-        return parent::__construct($context);
+        parent::__construct($context);
     }
 
     /**
@@ -118,7 +108,6 @@ class SynMetaPropertys extends Action
     {
         $get_meta_data = $this->getDefaultMetaData();
         $metaproperties_data = $get_meta_data['metadata'];
-        $resultRedirect = $this->resultRedirectFactory->create();
         $result = $this->resultJsonFactory->create();
         $model = $this->defaultMetaPropertyFactory->create();
         $metaCollection = $this->collection->create();
@@ -128,19 +117,20 @@ class SynMetaPropertys extends Action
                 $meta_property[] = $collection['property_id'];
             }
         }
-        if (isset($metaproperties_data)) {
-            if (!empty($metaproperties_data) && $metaproperties_data['status'] == 1) {
-                foreach ($metaproperties_data['data'] as $key => $meta) {
-                    [$message, $result_data] = $this->syncMetaProperty($meta, $key, $meta_property, $model, $result);
-                }
-            } else {
-                $message = __('Data not Sync..!');
-                $result_data = $result->setData(['status' => 0, 'message' => 'No metaproperties found!']);
+        $message = __('Data not Sync..!');
+        $result_data = $result->setData(['status' => 0, 'message' => 'No metaproperties found!']);
+        if (!empty($metaproperties_data)
+            && isset($metaproperties_data['status'])
+            && $metaproperties_data['status'] == 1
+            && !empty($metaproperties_data['data'])
+        ) {
+            foreach ($metaproperties_data['data'] as $key => $meta) {
+                [$message, $result_data] = $this->syncMetaProperty($meta, $key, $meta_property, $model, $result);
             }
-
-            $this->messageManager->addSuccessMessage($message);
-            return $result_data;
         }
+
+        $this->messageManager->addSuccessMessage($message);
+        return $result_data;
     }
 
     /**

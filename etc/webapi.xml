@@ -4,7 +4,7 @@
 	<route url="/V1/metaproperty" method="GET">
         <service class="DamConsultants\Cmcpro\Api\CantoMetapropertyInterface" method="getMetaProperty" />
         <resources>
-            <resource ref="anonymous" />
+            <resource ref="DamConsultants_Cmcpro::config" />
         </resources>
     </route>
 </routes>

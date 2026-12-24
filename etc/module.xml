@@ -7,6 +7,8 @@
             <module name="Magento_Store"/>
             <module name="Magento_Ui"/>
             <module name="Magento_ConfigurableProduct"/>
+            <module name="Magento_GraphQl"/>
+            <module name="Magento_CatalogGraphQl"/>
         </sequence>
     </module>
 </config>

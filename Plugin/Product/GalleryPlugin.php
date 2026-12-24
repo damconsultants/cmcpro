@@ -4,23 +4,25 @@ namespace DamConsultants\Cmcpro\Plugin\Product;
 
 use Magento\Catalog\Block\Product\View\Gallery;
 use Magento\Framework\DataObject;
-use Magento\Framework\AuthorizationInterface;
+use DamConsultants\Cmcpro\Model\AssetCache;
 
 class GalleryPlugin
 {
     /**
-     * @var AuthorizationInterface
+     * @var AssetCache
      */
-    protected $authorization;
+    private $assetCache;
 
     /**
-     * Constructor
+     * $assetCache is optional so the plugin keeps working on installs whose
+     * compiled DI (generated/) predates this argument; it is resolved from the
+     * ObjectManager as a fallback. A normal setup:di:compile injects it directly.
      *
-     * @param AuthorizationInterface $authorization
+     * @param AssetCache $assetCache
      */
-    public function __construct(AuthorizationInterface $authorization)
+    public function __construct(AssetCache $assetCache)
     {
-        $this->authorization = $authorization;
+        $this->assetCache = $assetCache;
     }
 
     /**
@@ -37,22 +39,14 @@ class GalleryPlugin
         $useCantoCdn = $product->getData('use_canto_cdn');
         $useCantoBothImage = $product->getData('use_canto_both_image');
         $imagesItems = [];
-        if (!$this->authorization->isAllowed('DamConsultants_CantoDemo::manage_product_attribute')) {
-            if ($useCantoBothImage == 1) {
-                $imagesItems = $this->getCantoGalleryItems($product, 'image');
-            } elseif ($useCantoCdn == 1) {
-                $imagesItems = $this->getCantoGalleryItems($product, 'Base');
-            }
+        if ($useCantoBothImage == 1) {
+            $imagesItems = $this->getCantoGalleryItems($product, 'image');
+        } elseif ($useCantoCdn == 1) {
+            $imagesItems = $this->getCantoGalleryItems($product, 'Base');
         }
         // Fallback to default gallery images if not using Cmcpro
         if (empty($imagesItems)) {
-            $result = $proceed();
-
-            // Decode existing gallery JSON data
-            $existingImages = json_decode($result, true);
-            if (!empty($existingImages)) {
-                $imagesItems = $existingImages;
-            }
+            return $proceed();
         }
 
         return json_encode($imagesItems);
@@ -76,11 +70,25 @@ class GalleryPlugin
 
         $cantoImage = $product->getData('canto_multi_img');
         $jsonValue = json_decode($cantoImage, true);
+        if (!is_array($jsonValue)) {
+            return $imagesItems;
+        }
         $roleImage = 0;
         foreach ($jsonValue as $key => $values) {
-            $imageValues = trim($values['thum_url']);
+            if (!is_array($values)) {
+                continue;
+            }
+            $itemType = $values['item_type'] ?? '';
+            // Canto /direct/ URLs are hot-link protected; serve a locally cached copy.
+            $imageValues = isset($values['thum_url']) ? $this->assetCache->getLocalUrl(trim($values['thum_url'])) : '';
+            // Synced videos use Canto's public /play derivative; cache it locally so
+            // the storefront plays a same-origin <video> instead of a dead Canto URL.
+            $videoUrl = null;
+            if ($itemType == 'VIDEO' && !empty($values['item_url'])) {
+                $videoUrl = $this->assetCache->getLocalVideoUrl(trim($values['item_url']));
+            }
 
-            if ($values['item_type'] == 'IMAGE' && isset($values['image_role'])) {
+            if ($itemType == 'IMAGE' && isset($values['image_role']) && is_array($values['image_role'])) {
                 foreach ($values['image_role'] as $imageRole) {
                     if ($imageRole == $mainRoleName) {
                         $roleImage = 1;
@@ -95,10 +103,9 @@ class GalleryPlugin
                 'caption' => $product->getName(),
                 'position' => $key + 1,
                 'isMain' => $roleImage,
-                'type' => ($values['item_type'] == 'IMAGE') ? 'image' : 'video',
-                'videoUrl' => ($values['item_type'] == 'VIDEO') ? $values['item_url'] : null,
-                "src" => ($values['item_type'] == 'VIDEO') ? $values['item_url'] : null,
-                "type" => ($values['item_type'] == 'VIDEO') ? 'iframe' : 'image'
+                'videoUrl' => $videoUrl,
+                "src" => $videoUrl,
+                "type" => ($itemType == 'VIDEO') ? 'iframe' : 'image'
             ]);
 
             $imagesItems[] = $imageItem->toArray();

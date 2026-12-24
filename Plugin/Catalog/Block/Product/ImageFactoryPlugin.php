@@ -7,6 +7,7 @@ use Magento\Catalog\Model\Product;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Catalog\Helper\Image as ImageHelper;
 use Magento\Framework\View\Asset\Repository as AssetRepository;
+use DamConsultants\Cmcpro\Model\AssetCache;
 
 class ImageFactoryPlugin
 {
@@ -21,17 +22,36 @@ class ImageFactoryPlugin
     private $assetRepository;
 
     /**
+     * @var AssetCache
+     */
+    private $assetCache;
+
+    /**
+     * In-request cache of loaded products keyed by product id
+     *
+     * @var \Magento\Catalog\Api\Data\ProductInterface[]
+     */
+    private $productCache = [];
+
+    /**
      * Constructor
+     *
+     * $assetCache is optional so the plugin keeps working on installs whose
+     * compiled DI (generated/) predates this argument; it is resolved from the
+     * ObjectManager as a fallback. A normal setup:di:compile injects it directly.
      *
      * @param \Magento\Catalog\Api\ProductRepositoryInterface $productRepository
      * @param AssetRepository $assetRepository
+     * @param AssetCache|null $assetCache
      */
     public function __construct(
         \Magento\Catalog\Api\ProductRepositoryInterface $productRepository,
-        AssetRepository $assetRepository
+        AssetRepository $assetRepository,
+        AssetCache $assetCache
     ) {
         $this->productRepository = $productRepository;
         $this->assetRepository = $assetRepository;
+        $this->assetCache = $assetCache;
     }
 
     /**
@@ -53,7 +73,11 @@ class ImageFactoryPlugin
         ?array $attributes = null
     ) {
         $attributes = $attributes ?? [];
-        $productDetails = $this->productRepository->getById($product->getId());
+        $productId = $product->getId();
+        if (!isset($this->productCache[$productId])) {
+            $this->productCache[$productId] = $this->productRepository->getById($productId);
+        }
+        $productDetails = $this->productCache[$productId];
         $useCantoCdn = $productDetails->getData('use_canto_cdn');
         $cantoImages = $productDetails->getData('canto_multi_img');
 
@@ -62,7 +86,11 @@ class ImageFactoryPlugin
             $imageUrl = null;
             if (is_array($jsonValue)) {
                 foreach ($jsonValue as $values) {
-                    if (isset($values['image_role']) && in_array('Small', $values['image_role'])) {
+                    if (isset($values['image_role'])
+                        && is_array($values['image_role'])
+                        && in_array('Small', $values['image_role'])
+                        && isset($values['thum_url'])
+                    ) {
                         $imageUrl = trim($values['thum_url']);
                         break;
                     }
@@ -70,7 +98,9 @@ class ImageFactoryPlugin
             }
 
             if ($imageUrl) {
-                $attributes['src'] = $imageUrl;
+                // Canto /direct/ URLs are hot-link protected and won't load in the
+                // storefront browser; serve a locally cached copy instead.
+                $attributes['src'] = $this->assetCache->getLocalUrl($imageUrl);
             }
         }
 

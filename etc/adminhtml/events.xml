@@ -6,4 +6,7 @@
     <event name="catalog_category_save_after">
         <observer name="catalog_megamenu" instance="DamConsultants\Cmcpro\Observer\CategorySaveAfter" />
     </event>
+    <event name="admin_system_config_changed_section_cantoconfig">
+        <observer name="cmcpro_domain_change_meta_sync" instance="DamConsultants\Cmcpro\Observer\CantoDomainChangeObserver" />
+    </event>
 </config>

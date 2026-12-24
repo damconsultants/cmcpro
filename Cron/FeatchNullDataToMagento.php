@@ -20,9 +20,25 @@ class FeatchNullDataToMagento
     private const BATCH_SIZE = 20;
 
     /**
+     * Hard cap of SKUs processed in one cron run
+     */
+    private const RUN_LIMIT = 100;
+
+    /**
+     * canto_cron_sync marker for SKUs whose sync failed; excluded from the pending
+     * scan (which selects NULL only) so they do not retry forever. Clearing the
+     * attribute (e.g. grid Re-Sync action) re-queues the SKU.
+     */
+    private const SYNC_FAILED = 2;
+
+    /**
      * @var \Psr\Log\LoggerInterface
      */
     protected $logger;
+    /**
+     * @var \DamConsultants\Cmcpro\Model\AssetCache
+     */
+    protected $assetCache;
     /**
      * @var $cantoMediaTable
      */
@@ -103,7 +119,8 @@ class FeatchNullDataToMagento
         Action $action,
         MetaPropertyCollectionFactory $metaPropertyCollectionFactory,
         CantoFactory $canto,
-        \Magento\Framework\App\ResourceConnection $resource
+        \Magento\Framework\App\ResourceConnection $resource,
+        \DamConsultants\Cmcpro\Model\AssetCache $assetCache
     ) {
 
         $this->logger = $logger;
@@ -118,6 +135,7 @@ class FeatchNullDataToMagento
         $this->storeManagerInterface = $storeManagerInterface;
         $this->canto = $canto;
         $this->_resource = $resource;
+        $this->assetCache = $assetCache;
     }
 
     /**
@@ -208,7 +226,8 @@ class FeatchNullDataToMagento
             ->reset(Select::LIMIT_OFFSET)
             ->columns(['sku' => 'e.sku'])
             ->distinct(true)
-            ->order('e.entity_id ASC');
+            ->order('e.entity_id ASC')
+            ->limit(self::RUN_LIMIT);
 
         return $product_collection->getConnection()->fetchCol($select);
     }
@@ -353,6 +372,49 @@ class FeatchNullDataToMagento
     }
 
     /**
+     * Write one grouped log row per media type for a SKU, so the Cron log reads the
+     * same as the other grids ("N assets" in one row instead of one row per asset).
+     *
+     * @param string $sku
+     * @param array $mergedItems each has item_type + item_url
+     * @return void
+     */
+    private function logGroupedAssets($sku, array $mergedItems)
+    {
+        $imageUrls = [];
+        $videoUrls = [];
+        foreach ($mergedItems as $item) {
+            if (($item['item_type'] ?? '') === 'VIDEO') {
+                $videoUrls[] = $item['item_url'] ?? '';
+            } else {
+                $imageUrls[] = $item['item_url'] ?? '';
+            }
+        }
+        if (!empty($imageUrls)) {
+            $this->getInsertDataTable([
+                'sku' => $sku,
+                'message' => implode(',', $imageUrls),
+                'data_type' => '1',
+                'media_id' => '',
+                'remove_for_magento' => '1',
+                'added_on_cron_compactview' => '1',
+                'lable' => 1
+            ]);
+        }
+        if (!empty($videoUrls)) {
+            $this->getInsertDataTable([
+                'sku' => $sku,
+                'message' => implode(',', $videoUrls),
+                'data_type' => '3',
+                'media_id' => '',
+                'remove_for_magento' => '1',
+                'added_on_cron_compactview' => '1',
+                'lable' => 1
+            ]);
+        }
+    }
+
+    /**
      * Is Json
      *
      * @param string $sku
@@ -393,19 +455,29 @@ class FeatchNullDataToMagento
     }
 
     /**
-     * Is Json
+     * Remove media table rows for the SKU whose media_id is not in the kept list.
+     * Call once per SKU with the complete list of media ids that must survive;
+     * an empty list is a no-op (nothing is known to survive, so nothing is removed).
      *
-     * @param array $sku
-     * @param string $media_id
-     * @return $this
+     * @param string $sku
+     * @param array $keep_media_ids
+     * @return void
      */
-    public function getDeleteMedaiDataTable($sku, $media_id)
+    public function getDeleteMedaiDataTable($sku, $keep_media_ids)
     {
-        $model = $this->cantoMediaTableCollectionFactory->create()->addFieldToFilter('sku', ['eq' => [$sku]])->load();
+        $keep_media_ids = array_values(array_filter(
+            (array)$keep_media_ids,
+            fn($m_id) => $m_id !== null && $m_id !== ''
+        ));
+        if (empty($keep_media_ids)) {
+            return;
+        }
+        $model = $this->cantoMediaTableCollectionFactory->create();
+        $model->addFieldToFilter('sku', ['eq' => [$sku]]);
+        $model->addFieldToFilter('media_id', ['nin' => $keep_media_ids]);
+        $model->load();
         foreach ($model as $mdata) {
-            if ($mdata['media_id'] != $media_id) {
-                $this->cantoMediaTable->create()->load($mdata['id'])->delete();
-            }
+            $this->cantoMediaTable->create()->load($mdata['id'])->delete();
         }
     }
 
@@ -420,15 +492,10 @@ class FeatchNullDataToMagento
     {
         $data_arr = [];
         $data_val_arr = [];
-        $role_added = false;
         foreach ($assets as $asset) {
             $entry = $this->buildAssetItem($asset, $collection_data_slug_val, $current_sku);
             if ($entry === null) {
                 continue;
-            }
-            if ($entry['type'] == "image" && !$role_added) {
-                $entry['magento_image_role'] = ["Base", "Small", "Thumbnail", "Swatch"];
-                $role_added = true;
             }
             $data_arr[] = $current_sku;
             $data_val_arr[] = $entry;
@@ -450,8 +517,28 @@ class FeatchNullDataToMagento
     {
         $asset_url = $asset['url'] ?? [];
         $additional = $asset['additional'] ?? [];
+        // CMP-769: honour the Canto "Sync to Product Record" flag — when mapped
+        // (system_slug "sync_flag"), only assets marked "Yes" sync; No/unset are skipped.
+        $sync_property = $collection_data_slug_val['sync_flag']['property_name'] ?? '';
+        if ($sync_property !== '') {
+            $sync_value = $additional[$sync_property] ?? '';
+            if (is_array($sync_value)) {
+                $sync_value = implode(' ', $sync_value);
+            }
+            if (strcasecmp(trim((string) $sync_value), 'Yes') !== 0) {
+                return null;
+            }
+        }
+        $role_property = $collection_data_slug_val['image_role']['property_name'] ?? '';
         $alt_property = $collection_data_slug_val['alt_text']['property_name'] ?? '';
+        $asset_type_property = $collection_data_slug_val['asset_type']['property_name'] ?? '';
+        $asset_type_value = $additional[$asset_type_property] ?? '';
+        if (is_array($asset_type_value)) {
+            $asset_type_value = implode(' ', $asset_type_value);
+        }
+        $asset_type_value = trim((string)$asset_type_value);
 
+        $roles = array_values(array_filter((array)($additional[$role_property] ?? [])));
         $alt_text = $additional[$alt_property] ?? ($asset['altText'] ?? '');
         if (is_array($alt_text)) {
             $alt_text = implode(' ', $alt_text);
@@ -467,6 +554,7 @@ class FeatchNullDataToMagento
 
         if ($asset['scheme'] == "image") {
             $item['url'] = [($asset_url['directUrlPreview'] ?? "") . "\n"];
+            $item['magento_image_role'] = $roles;
             $item['type'] = "image";
             return $item;
         }
@@ -482,7 +570,10 @@ class FeatchNullDataToMagento
         if (empty($asset_url['directUrlOriginal'])) {
             return null;
         }
-        $item['url'] = [$asset_url['directUrlOriginal'] . '??' . ($asset['name'] ?? '') . "\n"];
+        // 3rd ?? part = asset type, for the CMP-769 document file name.
+        $item['url'] = [
+            $asset_url['directUrlOriginal'] . '??' . ($asset['name'] ?? '') . '??' . $asset_type_value . "\n"
+        ];
         $item['type'] = "document";
         return $item;
     }
@@ -626,20 +717,10 @@ class FeatchNullDataToMagento
                     "canto_md_id" => $canto_media_id[$vv],
                     "is_import" => 0
                 ];
-                $data_image_data = [
-                    'sku' => $product_sku_key,
-                    'message' => $image_line,
-                    'data_type' => '1',
-                    'media_id' => $canto_media_id[$vv],
-                    'remove_for_magento' => '1',
-                    'added_on_cron_compactview' => '1',
-                    'lable' => 1
-                ];
-                $this->getInsertDataTable($data_image_data);
+                // Logging is grouped once per SKU after the loop (see below).
             } elseif ($find_video) {
                 $item_url = explode("@@", $image_line);
                 $thum_url = explode("@@", $image_line);
-                $media_video_explode = explode("/", $item_url[0]);
 
                 $video_detail[] = [
                     "item_url" => $item_url[0],
@@ -648,16 +729,6 @@ class FeatchNullDataToMagento
                     "thum_url" => $thum_url[1],
                     "canto_md_id" => $canto_media_id[$vv]
                 ];
-                $data_video_data = [
-                    'sku' => $product_sku_key,
-                    'message' => $item_url[0],
-                    'data_type' => '3',
-                    'media_id' => $media_video_explode[5] ?? $canto_media_id[$vv],
-                    'remove_for_magento' => '1',
-                    'added_on_cron_compactview' => '1',
-                    'lable' => 1
-                ];
-                $this->getInsertDataTable($data_video_data);
             }
             $image_detail = $this->stripRolesFromEarlierImages($image_detail, $new_magento_role_option_array, $vv);
         }
@@ -665,12 +736,15 @@ class FeatchNullDataToMagento
         $image_detail = $this->removePlaceholderRoles($image_detail);
         $marge = array_merge($image_detail, $video_detail);
         $m_id = [];
+        $type = [];
         foreach ($marge as $img) {
             $type[] = $img['item_type'];
             $m_id[] = $img['canto_md_id'];
-            $this->getDeleteMedaiDataTable($product_sku_key, $img['canto_md_id']);
         }
+        // One cleanup per SKU keeping every media id that survives the merge
+        $this->getDeleteMedaiDataTable($product_sku_key, $m_id);
         $this->getInsertMedaiDataTable($product_sku_key, $m_id, $product_ids, $storeId);
+        $this->logGroupedAssets($product_sku_key, $marge);
 
         $flag = $this->getMediaFlag($type);
         $new_value_array = json_encode($marge, true);
@@ -710,22 +784,33 @@ class FeatchNullDataToMagento
             if (!isset($doc_parts[1]) || !isset($canto_media_id[$vv])) {
                 continue;
             }
+            // Download the PDF locally under the CMP-769 name and serve the local copy.
+            $asset_type = isset($doc_parts[2]) ? trim($doc_parts[2]) : '';
+            $doc_file_name = str_replace(
+                ' ',
+                '_',
+                $canto_media_id[$vv] . '_' . $product_sku_key . '_' . $asset_type . '_' . trim($doc_parts[1])
+            );
+            if (strtolower(substr($doc_file_name, -4)) !== '.pdf') {
+                $doc_file_name .= '.pdf';
+            }
             $doc_detail[] = [
-                "item_url" => $doc_parts[0],
+                "item_url" => $this->assetCache->getLocalDocUrl(trim($doc_parts[0]), $doc_file_name),
                 "item_type" => 'DOCUMENT',
                 "doc_name" => $doc_parts[1],
                 "canto_md_id" => $canto_media_id[$vv]
             ];
-            $data_doc_value = [
+        }
+        if (!empty($doc_detail)) {
+            $this->getInsertDataTable([
                 'sku' => $product_sku_key,
-                'message' => $doc_parts[0],
+                'message' => implode(',', array_column($doc_detail, 'item_url')),
                 'data_type' => '2',
-                'media_id' => $canto_media_id[$vv],
+                'media_id' => '',
                 'remove_for_magento' => '1',
                 'added_on_cron_compactview' => '1',
                 'lable' => 1
-            ];
-            $this->getInsertDataTable($data_doc_value);
+            ]);
         }
         $new_value_array = json_encode($doc_detail, true);
         $this->action->updateAttributes(
@@ -884,7 +969,9 @@ class FeatchNullDataToMagento
             $updated_values = [
                 'canto_multi_img' => null,
                 'canto_isMain' => null,
-                'canto_document' => null
+                'canto_document' => null,
+                // Mark the SKU as failed so the pending scan (canto_cron_sync NULL) skips it
+                'canto_cron_sync' => self::SYNC_FAILED
             ];
 
             $this->action->updateAttributes(

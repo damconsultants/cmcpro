@@ -15,6 +15,10 @@ use DamConsultants\Cmcpro\Model\ResourceModel\Collection\CantoMediaTableCollecti
 class DeleteValue
 {
     /**
+     * @var int Number of products actually modified during the run
+     */
+    private $modifiedProducts = 0;
+    /**
      * @var \Psr\Log\LoggerInterface
      */
     protected $logger;
@@ -157,7 +161,13 @@ class DeleteValue
             $newformattedDate = date('Y-m-d H:i:s', $new_current_time);
             $scope = 'default';
             $update_time = $this->configWriter->save($path, $newformattedDate, $scope, $scopeId = 0);
-            $this->cacheManager->flush($this->cacheManager->getAvailableTypes());
+            // Only invalidate the affected cache types, and only when products were actually modified
+            if ($this->modifiedProducts > 0) {
+                $this->cacheManager->clean([
+                    \Magento\Framework\App\Cache\Type\Block::TYPE_IDENTIFIER,
+                    \Magento\PageCache\Model\Cache\Type::TYPE_IDENTIFIER
+                ]);
+            }
         } catch (\Exception $e) {
             $this->logger->info($e->getMessage());
         }
@@ -171,7 +181,13 @@ class DeleteValue
      */
     private function processDeletedAssets($response)
     {
-        if (count($response) <= 0 || $response['status'] != 1 || count($response['data']) <= 0) {
+        if (!is_array($response)
+            || !isset($response['status'])
+            || $response['status'] != 1
+            || !isset($response['data'])
+            || !is_array($response['data'])
+            || count($response['data']) <= 0
+        ) {
             return;
         }
         foreach ($response['data'] as $delete_api_data) {
@@ -244,13 +260,25 @@ class DeleteValue
                 $image_value = $_product->getCantoMultiImg();
                 if (!empty($image_value)) {
                     $item_old_value = json_decode($image_value, true);
+                    if (!is_array($item_old_value)) {
+                        $item_old_value = [];
+                    }
                     $newArraydata = $this->removeElementByCantoId($item_old_value, $media_id, $m_data->getSku());
                     $jsonArray = array_values($newArraydata);
                     $newArrayJson = json_encode($jsonArray, true);
                     $_product->setData('canto_multi_img', $newArrayJson);
+                    // Each loop iteration saves a different product, so the save cannot move out of the loop
                     $this->_productRepository->save($_product);
+                    $this->modifiedProducts++;
                 }
                 $this->cantoMediaTable->create()->load($m_data->getId())->delete();
+                // Release per-product memory: ProductRepository caches every loaded
+                // product, which otherwise grows unbounded when Canto returns a large
+                // batch of deletions in one run (risking an OOM on a low-RAM host).
+                if (method_exists($this->_productRepository, 'cleanCache')) {
+                    $this->_productRepository->cleanCache();
+                }
+                gc_collect_cycles();
             }
             return false;
         }

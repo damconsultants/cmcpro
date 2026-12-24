@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Acl/etc/acl.xsd">
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <resource id="DamConsultants_Cmcpro::menu" title="Cmcpro Configuration" sortOrder="10">
+                    <resource id="DamConsultants_Cmcpro::menu_item5" title="Meta properties setting" sortOrder="10">
+                        <resource id="DamConsultants_Cmcpro::menu_item1" title="Cmcpro MetaProperty" sortOrder="10"/>
+                    </resource>
+                    <resource id="DamConsultants_Cmcpro::menu_item6" title="Cron Log" sortOrder="20">
+                        <resource id="DamConsultants_Cmcpro::menu_item" title="Cron Action Log" sortOrder="10"/>
+                        <resource id="DamConsultants_Cmcpro::menu_item3" title="Replace Cron Action Log" sortOrder="20"/>
+                    </resource>
+                    <resource id="DamConsultants_Cmcpro::menu_item7" title="Manual sync Log" sortOrder="30">
+                        <resource id="DamConsultants_Cmcpro::menu_item2" title="Synchronization Log" sortOrder="10"/>
+                        <resource id="DamConsultants_Cmcpro::menu_item9" title="Check Sku Log" sortOrder="20"/>
+                        <resource id="DamConsultants_Cmcpro::menu_item10" title="Gallery Image Log" sortOrder="30"/>
+                    </resource>
+                    <resource id="DamConsultants_Cmcpro::menu_item8" title="Configuration Settings" sortOrder="40"/>
+                    <resource id="DamConsultants_Cmcpro::config" title="Cmcpro Configuration Section" sortOrder="50"/>
+                    <resource id="DamConsultants_Cmcpro::import" title="Import Cmcpro Assets" sortOrder="60"/>
+                    <resource id="DamConsultants_Cmcpro::sync" title="View Sync Logs and Grids" sortOrder="70"/>
+                    <resource id="DamConsultants_Cmcpro::delete" title="Delete Sync Log Data" sortOrder="80"/>
+                    <resource id="DamConsultants_Cmcpro::resync" title="Re-Sync Data" sortOrder="90"/>
+                    <resource id="DamConsultants_Cmcpro::manual_cron_massdelete" title="Mass Delete Manual SKU Data" sortOrder="100"/>
+                    <resource id="DamConsultants_Cmcpro::manual_sku_delete" title="Delete Manual SKU Data" sortOrder="110"/>
+                    <resource id="DamConsultants_Cmcpro::activates" title="Activate Licence" sortOrder="120"/>
+                </resource>
+            </resource>
+        </resources>
+    </acl>
+</config>

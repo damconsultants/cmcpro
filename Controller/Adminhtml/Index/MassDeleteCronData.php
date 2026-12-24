@@ -10,6 +10,11 @@ use DamConsultants\Cmcpro\Model\ResourceModel\Collection\CantoDeleteDataCollecti
 class MassDeleteCronData extends Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::delete';
+
+    /**
      * @var collectionFactory.
      *
      */
@@ -53,23 +58,13 @@ class MassDeleteCronData extends Action
             $collection = $this->filter->getCollection($this->collectionFactory->create());
             $count = 0;
             foreach ($collection as $model) {
-                $model = $this->cantoFactory->create()->load($model->getId());
                 $model->delete();
                 $count++;
             }
-            $this->messageManager->addSuccess(__('A total of %1 data(s) have been deleted.', $count));
+            $this->messageManager->addSuccessMessage(__('A total of %1 data(s) have been deleted.', $count));
         } catch (\Exception $e) {
-            $this->messageManager->addError(__($e->getMessage()));
+            $this->messageManager->addErrorMessage(__($e->getMessage()));
         }
         return $this->resultFactory->create(ResultFactory::TYPE_REDIRECT)->setPath('canto/index/deletecrongrid');
-    }
-    /**
-     * Execute
-     *
-     * @return $this
-     */
-    public function _isAllowed()
-    {
-        return $this->_authorization->isAllowed('DamConsultants_Cmcpro::delete');
     }
 }

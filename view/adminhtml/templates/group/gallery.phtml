@@ -27,78 +27,6 @@ $get_base_url = $block->getBaseUrl();
 
 ?>
 
-<style>
-    .success-msg-sync,
-    .error-msg-sync {
-        margin: 10px 0;
-        padding: 10px;
-        border-radius: 3px 3px 3px 3px;
-    }
-
-    .success-msg-sync {
-        color: #270;
-        background-color: #DFF2BF;
-    }
-
-    .error-msg-sync {
-        color: #D8000C;
-        background-color: #FFBABA;
-    }
-
-    table{
-        display: table;
-        border-collapse: separate;
-        box-sizing: border-box;
-        text-indent: initial;
-        border-spacing: 2px;
-        border-color: grey;
-    }
-    .dynamic-row th{
-        color: #303030;
-        font-size: 1.4rem;
-        font-weight: 600;
-        background-color: #efefef;
-        border: 0;
-        border-bottom: 1px solid #fff;
-        padding: 16px;
-        text-align: left;
-        vertical-align: top;
-    }
-    .admin__control-textarea{
-        height: 135px;
-    }
-    tr {
-        display: table-row;
-        vertical-align: inherit;
-        border-color: inherit;
-    }
-    td, th {
-        padding: 16px;
-        width: 500px;
-    }
-    .url{
-        background-color: #fff;
-        border: 1px solid #adadad;
-        border-radius: 1px;
-        box-shadow: none;
-        color: #303030;
-        font-size: 1.4rem;
-        font-weight: 400;
-        height: 40px;
-        line-height: 1.36;
-        padding: 5px !important;
-        transition: border-color .1s linear;
-        vertical-align: baseline;
-        width: 100%;
-
-    }
-    #external_image{
-        background-color: #eb5202;
-        border-color: #eb5202;
-        color: #ffffff;
-        text-shadow: 1px 1px 0 rgb(0 0 0 / 25%);
-    }
-</style>
 <div class="success-msg-sync" style="display:none;"></div>
 <div class="error-msg-sync" style="display:none;"></div>
 <div class="row">
@@ -139,32 +67,45 @@ $get_base_url = $block->getBaseUrl();
     <div id="compactViewContainer"></div>
 </div>
 <input type="hidden" id="p_eid" value="<?= $escaper->escapeHtml($entity_id); ?>">
-<input type="hidden" id="ajax_baseurl" value="<?= $escaper->escapeUrl($get_base_url . 'canto/index'); ?>">
+<input type="hidden" id="ajax_baseurl" value="<?= $escaper->escapeUrl($block->getUrl('canto/index/cantosave')); ?>">
 <input type="hidden" id="meta_baseurl" value="<?= $escaper->escapeUrl(
-    $get_base_url . 'canto/cantochanges/index'
+    $block->getUrl('canto/cantochanges/index')
 ); ?>">
 
 <input type="hidden" id="form_keys" value="<?= $escaper->escapeHtml($block->getFormKey()); ?>">
 
 <script>
-    var drag_img = "<?= $escaper->escapeHtml($block->getDrag()); ?>";
-    var delete_icon = "<?= $escaper->escapeHtml($block->getDelete()); ?>";
+    var drag_img = "<?= $escaper->escapeJs($block->getDrag()); ?>";
+    var delete_icon = "<?= $escaper->escapeJs($block->getDelete()); ?>";
     var attr = <?= /* @noEscape */ $block->getJson($attr); ?>;
     var all_mg_roles = <?= /* @noEscape */ $block->getJson($all_magento_roles) ?>;
-    var img_details_old = []; 
+    var img_details_old = [];
     var past_canto_image_videos=[];
     var past_item_array = [];
     var past_item_role_array = [];
-    var import_image_url = '<?= $escaper->escapeUrl($block->getAjaxImportUrl()) ?>';
-    var add_temp_data = '<?= $escaper->escapeUrl($block->getAjaxUrl()) ?>';
-    var configuration_domain = '<?= $escaper->escapeHtml($configuration_domain); ?>';
-    var cur_product_id = '<?= $escaper->escapeHtml($product_id); ?>';
-    var cur_sku = "<?= $escaper->escapeHtml($sku); ?>";
-    var canto_img_n = '<?= $escaper->escapeHtml($canto_image); ?>';
+    var import_image_url = '<?= $escaper->escapeJs($block->getAjaxImportUrl()) ?>';
+    var add_temp_data = '<?= $escaper->escapeJs($block->getAjaxUrl()) ?>';
+    var preview_proxy_url = '<?= $escaper->escapeJs($block->getUrl('canto/index/previewproxy')) ?>';
+    // Canto /direct/ preview URLs are hot-link protected and won't load in a bare
+    // admin <img>; route them through the server-side proxy (same as the picker).
+    var cmcproProxyUrl = function (u) {
+        if (!u || !preview_proxy_url) { return u; }
+        return preview_proxy_url + (preview_proxy_url.indexOf("?") > -1 ? "&" : "?") + "url=" + encodeURIComponent(u);
+    };
+    var cmcproCantoToken = '';
+    var cmcproCantoTokenType = 'Bearer';
+    var configuration_domain = '<?= $escaper->escapeJs($configuration_domain); ?>';
+    var cur_product_id = '<?= $escaper->escapeJs($product_id); ?>';
+    var cur_sku = "<?= $escaper->escapeJs($sku); ?>";
+    var canto_img_n = '<?= $escaper->escapeJs($canto_image); ?>';
     var canto_content_page = '<?= $escaper->escapeJs(
         $block->getViewFileUrl('DamConsultants_Cmcpro::cantoAssets/cantoContent.html')
     ) ?>';
-    
+
+    var cmcproEscapeHtml = function (value) {
+        return jQuery('<div>').text(value == null ? '' : String(value)).html().replace(/"/g, '&quot;');
+    };
+
     jQuery(document).ready(function(){
         jQuery("#import_image_canto").appendTo(
                 jQuery('.product_form_product_form_canto_url_modal').find('div .page-actions')
@@ -291,19 +232,19 @@ $get_base_url = $block->getBaseUrl();
             var check_is_imported = img_data.is_import;
             var check_is_order = img_data.is_order;
             content += '<tr style="background: #efefef;"><td>'
-            content += '<img src ="'+drag_img+'"></td><td>'
+            content += '<img src ="'+cmcproEscapeHtml(drag_img)+'"></td><td>'
             content += '<input class="url canto_selected_images" type="text"'+
-                        'data-cantoid="'+canto_media_id+'"'+
-                        'data-isimport="'+check_is_imported+'"'+
-                        'data-isorder="'+check_is_order+'"'+
-                        'data-index="'+i+'" id="textboxId_'+i+'" data-imgType="'+select_item_type+'"'+
-                        'data-thumUrl="'+item_thum_url+'" value="'+original_item_url+'">'
+                        'data-cantoid="'+cmcproEscapeHtml(canto_media_id)+'"'+
+                        'data-isimport="'+cmcproEscapeHtml(check_is_imported)+'"'+
+                        'data-isorder="'+cmcproEscapeHtml(check_is_order)+'"'+
+                        'data-index="'+i+'" id="textboxId_'+i+'" data-imgType="'+cmcproEscapeHtml(select_item_type)+'"'+
+                        'data-thumUrl="'+cmcproEscapeHtml(item_thum_url)+'" value="'+cmcproEscapeHtml(original_item_url)+'">'
             content += '</td>'
 
             if(select_item_type == "IMAGE") {
                 content += '<td><input class="url canto_selected_images_alttext" type="text"' +
-                    'data-index="' + i + '" id="alttext_' + i + '" data-imgType="' + select_item_type + '"' +
-                    'value="' + old_img_altText_new + '">'
+                    'data-index="' + i + '" id="alttext_' + i + '" data-imgType="' + cmcproEscapeHtml(select_item_type) + '"' +
+                    'value="' + cmcproEscapeHtml(old_img_altText_new) + '">'
             }else{
                 content += '<td></td>'
             }
@@ -311,26 +252,26 @@ $get_base_url = $block->getBaseUrl();
             content += '<td>';
             if(select_item_type == "IMAGE") {
             content += '<select name="image_rol"  size="5" class="image_role_'+i+'" multiple disabled>';
-            
+
             jQuery.each(attr, function( k, attr_val ){
                 var selected = "";
                 if(jQuery.inArray(attr_val.code, selected_role) > -1) {
                     selected    =  'selected';
                 }
-                content += '<option value="'+attr_val.code+'" '+selected+'>'+attr_val.label+'</option>';
+                content += '<option value="'+cmcproEscapeHtml(attr_val.code)+'" '+selected+'>'+cmcproEscapeHtml(attr_val.label)+'</option>';
             })
             content +=    '</select></td>'
-            
-            
-                content +=    '<td><img src ="'+original_item_url+'" id="image_'+i+'" height="100" width="100"></td>'
+
+
+                content +=    '<td><img src ="'+cmcproEscapeHtml(cmcproProxyUrl(original_item_url))+'" id="image_'+i+'" height="100" width="100" onerror="this.style.visibility=\'hidden\';"></td>'
             }else{
                 content += '<td><video width="100" height="100" controls>'+
-                            '<source src="'+ original_item_url +'" type="video/mp4" id="video_'+i+'">'+
+                            '<source src="'+ cmcproEscapeHtml(original_item_url) +'" type="video/mp4" id="video_'+i+'">'+
                             '</video></td>'
             }
 
             content += '<td><a href="#" class="btnDelete_'+i+'">'+
-                        '<img src ="'+ delete_icon +'" height="25" width="25"></a>'+
+                        '<img src ="'+ cmcproEscapeHtml(delete_icon) +'" height="25" width="25"></a>'+
                         '</td></tr>';
 
             jQuery("#sortable").on('click','.btnDelete_'+i,function(){
@@ -370,22 +311,19 @@ $get_base_url = $block->getBaseUrl();
                 title: "Selected Cmcpro Assets",
                 buttons: [{
                     text: $.mage.__("Sync Selected Assets"),
-                    class: "action-primary",
+                    class: "action-primary sync-selected-assets-btn",
                     click: function() {
                         var canto_new_data_array = [];
-                        var role_added = $('.tbody_dynamic select[class^="image_role_"] option:selected').length > 0;
 
                         $("#compactViewContainer .image_types:checked").each(function() {
                             var selected = canto_selected_assets[$(this).attr("data-id")];
                             var asset = selected.asset;
 
                             if (asset.scheme == "image") {
-                                var roles = role_added ? [] : all_mg_roles;
-                                role_added = true;
                                 canto_new_data_array.push({
                                     "b_item_url" : $(this).attr("data-url"),
                                     "b_alt_text" : asset.altText || "",
-                                    "b_image_role" : roles.join(","),
+                                    "b_image_role" : selected.roles.join(","),
                                     "b_img_type" : "IMAGE",
                                     "b_thum_url" : asset.directUrlPreview,
                                     "media_id" : asset.id
@@ -422,7 +360,9 @@ $get_base_url = $block->getBaseUrl();
                 extensions: "jpg;JPG;jpeg;JPEG;png;PNG;gif;GIF;webp;WEBP;mp4;MP4;mov;MOV;webm;WEBM",
                 contentPage: canto_content_page
             };
-            var canto_gallery_callback = function(id, assetList) {
+            var canto_gallery_callback = function(id, assetList, tokenInfo) {
+                cmcproCantoToken = (tokenInfo && tokenInfo.accessToken) ? tokenInfo.accessToken : '';
+                cmcproCantoTokenType = (tokenInfo && tokenInfo.tokenType) ? tokenInfo.tokenType : 'Bearer';
                 var type_design = '<div class="main-part canto-imgbox-div"><div class="middle-content">';
                 canto_selected_assets = {};
 
@@ -434,7 +374,16 @@ $get_base_url = $block->getBaseUrl();
                     asset.directUrlPreview = asset_url.directUrlPreview || asset.directUrlPreview;
                     asset.directUrlOriginal = asset_url.directUrlOriginal || asset.directUrlOriginal;
                     asset.directUrlPreviewPlay = asset_url.directUrlPreviewPlay || asset.directUrlPreviewPlay;
-                    canto_selected_assets[asset.id] = {asset: asset};
+                    var roles = [];
+                    $.each(asset.additional || {}, function(name, value) {
+                        var matched = $.grep([].concat(value || []), function(role) {
+                            return $.inArray(role, all_mg_roles) > -1;
+                        });
+                        if (matched.length > 0 && roles.length == 0) {
+                            roles = matched;
+                        }
+                    });
+                    canto_selected_assets[asset.id] = {asset: asset, roles: roles};
 
                     var width = parseInt(asset.width, 10) || 0;
                     var height = parseInt(asset.height, 10) || 0;
@@ -459,18 +408,18 @@ $get_base_url = $block->getBaseUrl();
                         });
                     }
 
-                    type_design += '<h3 class="canto-asset-title">' + $("<div>").text(asset.name || asset.id).html() +
-                        ' <span>(' + asset.id + ')</span> <em>' + asset.scheme.toUpperCase() + '</em></h3>' +
+                    type_design += '<h3 class="canto-asset-title">' + cmcproEscapeHtml(asset.name || asset.id) +
+                        ' <span>(' + cmcproEscapeHtml(asset.id) + ')</span> <em>' + cmcproEscapeHtml(asset.scheme.toUpperCase()) + '</em></h3>' +
                         '<div class="main-one image-boxs">';
                     $.each(asset_types, function(k, asset_type) {
                         var input_id = 'image_type_' + asset.id + '_' + k;
                         type_design += '<div class="m-box">' +
-                            '<div class="m-img"><img src="' + asset.directUrlPreview + '"></div>' +
+                            '<div class="m-img"><img data-preview-url="' + cmcproEscapeHtml(asset.directUrlPreview) + '" alt="" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'m-img--empty\');"></div>' +
                             '<div class="m-content">' +
-                            '<input type="checkbox" class="image_types" id="' + input_id + '"' +
-                            ' data-id="' + asset.id + '" data-url="' + asset_type.url + '">' +
-                            '<label for="' + input_id + '">' + asset_type.name +
-                            (width > 0 ? ' ( Size: ' + asset_type.size + ')' : '') +
+                            '<input type="checkbox" class="image_types" id="' + cmcproEscapeHtml(input_id) + '"' +
+                            ' data-id="' + cmcproEscapeHtml(asset.id) + '" data-url="' + cmcproEscapeHtml(asset_type.url) + '">' +
+                            '<label for="' + cmcproEscapeHtml(input_id) + '">' + cmcproEscapeHtml(asset_type.name) +
+                            (width > 0 ? ' ( Size: ' + cmcproEscapeHtml(asset_type.size) + ')' : '') +
                             '</label>' +
                             '</div>' +
                             '</div>';
@@ -490,6 +439,23 @@ $get_base_url = $block->getBaseUrl();
                 }
                 $("#compactViewContainer").html(type_design);
                 $("#popup-modal").modal("openModal");
+
+                // Canto preview URLs are hot-link protected (and the admin CSP blocks
+                // blob: images), so each thumbnail is loaded as a normal same-origin
+                // image through the server-side proxy, which fetches it for us. A failed
+                // fetch (404) triggers the img onerror -> "No preview" placeholder.
+                $("#compactViewContainer .m-img img[data-preview-url]").each(function() {
+                    var img = this;
+                    var pUrl = img.getAttribute("data-preview-url");
+                    if (!pUrl) {
+                        img.style.display = "none";
+                        img.parentNode.classList.add("m-img--empty");
+                        return;
+                    }
+                    img.src = preview_proxy_url
+                        + (preview_proxy_url.indexOf("?") > -1 ? "&" : "?")
+                        + "url=" + encodeURIComponent(pUrl);
+                });
             };
             $.cantoUC(canto_gallery_options, canto_gallery_callback);
             jQuery("#external_image").on("click", function() {
@@ -532,20 +498,20 @@ $get_base_url = $block->getBaseUrl();
                     
                     
                     content = '<tr style="background: #efefef;" data-index="'+i+'"><td>'
-                    content += '<img src ="'+drag_img+'"></td><td>'
+                    content += '<img src ="'+cmcproEscapeHtml(drag_img)+'"></td><td>'
                     content += '<input class="url canto_selected_images"'+
                                 'type="text" data-index="'+i+'"'+
-                                'data-cantoid="'+canto_media_id+'"'+
-                                'data-imgType="'+select_item_type+'"'+
-                                'data-thumUrl="'+item_thum_url+'"'+
+                                'data-cantoid="'+cmcproEscapeHtml(canto_media_id)+'"'+
+                                'data-imgType="'+cmcproEscapeHtml(select_item_type)+'"'+
+                                'data-thumUrl="'+cmcproEscapeHtml(item_thum_url)+'"'+
                                 'id="textboxId_'+i+'"'+
-                                'value="'+item_v_url+'">'
+                                'value="'+cmcproEscapeHtml(item_v_url)+'">'
                     content += '</td>'
 
                     if(select_item_type == "IMAGE") {
                         content += '<td><input class="url canto_selected_images_alttext" type="text"' +
-                            'data-index="' + i + '" id="alttext_' + i + '" data-imgType="' + select_item_type + '"' +
-                            'value="' + item_alt_text_new + '">'
+                            'data-index="' + i + '" id="alttext_' + i + '" data-imgType="' + cmcproEscapeHtml(select_item_type) + '"' +
+                            'value="' + cmcproEscapeHtml(item_alt_text_new) + '">'
                     }else{
                         content += '<td></td>'
                     }
@@ -558,21 +524,21 @@ $get_base_url = $block->getBaseUrl();
                             if(jQuery.inArray(attr_val.code, selected_role) > -1) {
                                 selected    =  'selected';
                             }
-                            content += '<option value="'+attr_val.code+'" '+selected+'>'+attr_val.label+'</option>';
+                            content += '<option value="'+cmcproEscapeHtml(attr_val.code)+'" '+selected+'>'+cmcproEscapeHtml(attr_val.label)+'</option>';
                         })
                         content +=    '</select></td>'
 
-                        
-                            content +='<td><img src ="'+item_v_url+'" id="image_'+i+'" height="100" width="100"></td>'
+
+                            content +='<td><img src ="'+cmcproEscapeHtml(cmcproProxyUrl(item_v_url))+'" id="image_'+i+'" height="100" width="100" onerror="this.style.visibility=\'hidden\';"></td>'
                         }else{
-                            content += '<td><video width="100" height="100" controls poster="'+item_thum_url+'">'+
-                                        '<source src="'+ item_v_url +'" type="video/mp4" id="video_'+i+'">'+
+                            content += '<td><video width="100" height="100" controls poster="'+cmcproEscapeHtml(cmcproProxyUrl(item_thum_url))+'">'+
+                                        '<source src="'+ cmcproEscapeHtml(item_v_url) +'" type="video/mp4" id="video_'+i+'">'+
                                         '</video></td>'
-                            
+
                         }
-                    
+
                     content +='<td><a href="#" class="btnDelete_'+i+'">'+
-                                '<img src ="'+delete_icon+'" height="25" width="25">'+
+                                '<img src ="'+cmcproEscapeHtml(delete_icon)+'" height="25" width="25">'+
                                 '</a></td></tr>';
                     jQuery("#sortable").on('click','.btnDelete_'+i,function(){
                            jQuery(this).closest('tr').remove();
@@ -704,35 +670,6 @@ $get_base_url = $block->getBaseUrl();
                     });
                     if(new_final_array.length > 0){
                         var new_value_obj = JSON.stringify(new_final_array);
-                        
-                        var bdomain = localStorage.getItem("cvad");
-                        if (typeof bdomain == "undefined" || bdomain == null || bdomain == "") {
-                            localStorage.setItem("cvad", configuration_domain); 
-                            bdomain = configuration_domain;                               
-                        }
-                        /*jQuery.ajax({
-                            showLoader: true,
-                            url: syncMetaUrl,
-                            type: "POST",
-                            data: {
-                                bdomain: bdomain,
-                                new_valu_array: new_value_obj,
-                                form_key: form_keys
-                            },
-                            dataType: "json",
-                        }).done(function(data) { 
-                            if(data.status == 1){
-                                jQuery.each(all_selected_images,function(k,v){
-                                    if(typeof data.data[k] != "undefined"){
-                                        var updated_data_details = data.data[k];
-                                        if(typeof updated_data_details.type != "undefined"){
-                                            //change dowload link to public link by kuldip-theisens team
-                                            all_selected_images[k].item_url = updated_data_details.public_url;
-                                            all_selected_images[k].thum_url = updated_data_details.public_url;
-                                        }
-                                    }
-                                });
-                            } */
 
                             var myJsonString = JSON.stringify(all_selected_images);
                             jQuery('textarea[name="product[canto_multi_img]"]').val(myJsonString);
@@ -744,20 +681,20 @@ $get_base_url = $block->getBaseUrl();
                             }catch(err){
                                 document.cookie = "image_coockie_id=" + image_coockie_id + "; path=/;";
                             }
-                            var product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+                            var product_id = '<?= $escaper->escapeJs($product_id); ?>';
                             $.ajax({
                                 url: add_temp_data,
                                 showLoader: true,
                                 data: {
                                     product_id: product_id,
                                     image:myJsonString,
-                                    image_coockie_id:image_coockie_id
+                                    image_coockie_id:image_coockie_id,
+                                    form_key: formKey
                                 },
                                 success: function (res) {
                                     /* success data*/
                                 },
                             });
-                        //});
                     } else {
                         if (all_selected_images != '') {
                             var myJsonString = JSON.stringify(all_selected_images);
@@ -774,14 +711,15 @@ $get_base_url = $block->getBaseUrl();
                         }catch(err){
                             document.cookie = "image_coockie_id=" + image_coockie_id + "; path=/;";
                         }
-                        var product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+                        var product_id = '<?= $escaper->escapeJs($product_id); ?>';
                         $.ajax({
                             url: add_temp_data,
                             showLoader: true,
                             data: {
                                 product_id: product_id,
                                 image:myJsonString,
-                                image_coockie_id:image_coockie_id
+                                image_coockie_id:image_coockie_id,
+                                form_key: formKey
                             },
                             success: function (res) {
                                 /* success data*/
@@ -804,7 +742,7 @@ $get_base_url = $block->getBaseUrl();
                     }catch(err){
                         document.cookie = "image_coockie_id=" + image_coockie_id + "; path=/;";
                     }
-                    var product_id = '<?= $escaper->escapeHtml($product_id); ?>';
+                    var product_id = '<?= $escaper->escapeJs($product_id); ?>';
                     $.ajax({
                         url: add_temp_data,
                         showLoader: true,

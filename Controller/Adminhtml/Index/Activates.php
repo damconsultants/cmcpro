@@ -8,6 +8,11 @@ use Magento\Framework\Controller\Result\JsonFactory;
 class Activates extends Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::activates';
+
+    /**
      * @var \DamConsultants\Cmcpro\Helper\Data
      */
     protected $_helperData;
@@ -41,17 +46,12 @@ class Activates extends Action
      */
     public function execute()
     {
+        $result = $this->jsonFactory->create();
         $getlicenceKey = $this->_helperData->getLicenceKey();
-        return $this->getResponse()->setBody($getlicenceKey);
-    }
-
-    /**
-     * Check if the admin user has permissions to access this controller
-     *
-     * @return bool
-     */
-    protected function _isAllowed()
-    {
-        return $this->_authorization->isAllowed('DamConsultants_Cmcpro::activates'); // Adjust permission if needed
+        $decoded = json_decode((string) $getlicenceKey, true);
+        if ($decoded === null) {
+            $decoded = ['response' => (string) $getlicenceKey];
+        }
+        return $result->setData($decoded);
     }
 }

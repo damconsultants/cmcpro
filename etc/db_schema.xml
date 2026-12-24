@@ -21,19 +21,37 @@
       <column xsi:type="text" name="media_id" nullable="true"  comment="Cmcpro Data Media id " />
       <column xsi:type="text" name="remove_for_magento" nullable="true"  comment="1= not remove for magento , 0= remove for magento,2= change on canto" />
       <column xsi:type="text" name="added_on_cron_compactview" nullable="true"  comment="1 = added on cron , 2 = added on compactview" />
-      <column xsi:type="int" name="lable" nullable="false" comment="Label" />
+      <column xsi:type="int" name="lable" nullable="false" default="0" comment="Label" />
       <column name="created_at" nullable="false" xsi:type="datetime" default="CURRENT_TIMESTAMP" on_update="false"/>
       <column name="updated_at" nullable="true" xsi:type="datetime" default="CURRENT_TIMESTAMP" on_update="true"/>
       <constraint xsi:type="primary" referenceId="PRIMARY">
          <column name="id" />
       </constraint>
    </table>
+   <table name="canto_data_product" resource="default" engine="innodb" comment="Cmcpro Product Data">
+      <column xsi:type="int" name="canto_id" padding="10" unsigned="true" nullable="false" identity="true" comment="Cmcpro Id" />
+      <column xsi:type="varchar" name="sku" length="64" nullable="true" comment="Product sku" />
+      <column xsi:type="text" name="canto_data" nullable="true" comment="canto data sync. image, doc, video" />
+      <column xsi:type="text" name="canto_data_type" nullable="true" comment="1= Image , 2= doc,3= video" />
+      <column xsi:type="varchar" name="media_id" length="255" nullable="true" comment="Cmcpro Data Media id" />
+      <column xsi:type="text" name="remove_for_magento" nullable="true" comment="1= not remove for magento , 0= remove for magento,2= change on canto" />
+      <column xsi:type="int" name="lable" nullable="false" default="0" comment="Label" />
+      <column name="created_at" nullable="false" xsi:type="datetime" default="CURRENT_TIMESTAMP" on_update="false"/>
+      <column name="updated_at" nullable="true" xsi:type="datetime" default="CURRENT_TIMESTAMP" on_update="true"/>
+      <constraint xsi:type="primary" referenceId="PRIMARY">
+         <column name="canto_id" />
+      </constraint>
+      <index referenceId="CANTO_DATA_PRODUCT_SKU" indexType="btree">
+         <column name="sku" />
+      </index>
+   </table>
    <table name="canto_config_sync_data" resource="default" engine="innodb" comment="Cmcpro Sync Data Logs">
       <column xsi:type="int" name="id" padding="7" unsigned="false" nullable="false" identity="true" comment="id" />
       <column xsi:type="text" name="sku" nullable="true"  comment="Product sku" />
       <column xsi:type="text" name="canto_sync_data" nullable="true"  comment="canto data sync. image, doc, video" />
       <column xsi:type="text" name="canto_data_type" nullable="true"  comment="1= Image , 2= doc,3= video" />
-      <column xsi:type="int" name="lable" nullable="false" comment="Label" />
+      <column xsi:type="varchar" name="sync_source" length="16" nullable="true" comment="cron or manual" />
+      <column xsi:type="int" name="lable" nullable="false" default="0" comment="Label" />
       <column name="created_at" nullable="false" xsi:type="datetime" default="CURRENT_TIMESTAMP" on_update="false"/>
       <column name="updated_at" nullable="true" xsi:type="datetime" default="CURRENT_TIMESTAMP" on_update="true"/>
       <constraint xsi:type="primary" referenceId="PRIMARY">
@@ -96,33 +114,82 @@
    </table>
    <table name="media_data" resource="default" engine="innodb" comment="Media Data">
       <column xsi:type="int" name="id" padding="7" unsigned="false" nullable="false" identity="true" comment="id" />
-      <column xsi:type="text" name="sku" nullable="true"  comment="Product sku" />
-      <column xsi:type="text" name="media_id" nullable="true"  comment="Cmcpro Data Media id " />
-	  <column xsi:type="int" name="status" nullable="false" comment="Status" />
+      <column xsi:type="varchar" name="sku" length="64" nullable="true"  comment="Product sku" />
+      <column xsi:type="varchar" name="media_id" length="255" nullable="true"  comment="Cmcpro Data Media id " />
+	  <column xsi:type="int" name="status" nullable="false" default="0" comment="Status" />
       <column xsi:type="datetime" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created At"/>
       <column xsi:type="datetime" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Updated At"/>
       <constraint xsi:type="primary" referenceId="PRIMARY">
          <column name="id" />
       </constraint>
+      <index referenceId="MEDIA_DATA_SKU" indexType="btree">
+         <column name="sku" />
+      </index>
+      <index referenceId="MEDIA_DATA_MEDIA_ID" indexType="btree">
+         <column name="media_id" />
+      </index>
    </table>
    <table name="api_response_media_data" resource="default" engine="innodb" comment="Media Data">
       <column xsi:type="int" name="id" padding="7" unsigned="false" nullable="false" identity="true" comment="id" />
-      <column xsi:type="text" name="media_id" nullable="true"  comment="Cmcpro Data Media id" />
+      <column xsi:type="varchar" name="media_id" length="255" nullable="true"  comment="Cmcpro Data Media id" />
       <column xsi:type="datetime" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created At"/>
       <column xsi:type="datetime" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Updated At"/>
       <constraint xsi:type="primary" referenceId="PRIMARY">
          <column name="id" />
       </constraint>
+      <index referenceId="API_RESPONSE_MEDIA_DATA_MEDIA_ID" indexType="btree">
+         <column name="media_id" />
+      </index>
    </table>
    <table name="canto_update_sku" resource="default" engine="innodb" comment="Cmcpro Update Sku">
       <column xsi:type="int" name="id" padding="7" unsigned="false" nullable="false" identity="true" comment="id" />
       <column xsi:type="text" name="sku" nullable="true"  comment="Product sku" />
       <column xsi:type="text" name="select_attribute" nullable="true"  comment="canto data sync. image, doc, video" />
       <column xsi:type="text" name="select_store" nullable="true"  comment="Store Id " />
-      <column xsi:type="text" name="status" nullable="true"  comment="Status Pendding processed" />
+      <column xsi:type="varchar" name="status" length="32" nullable="true"  comment="Status Pendding processed" />
       <column xsi:type="text" name="token" nullable="true"  comment="Token" />
       <constraint xsi:type="primary" referenceId="PRIMARY">
          <column name="id" />
       </constraint>
+      <index referenceId="CANTO_UPDATE_SKU_STATUS" indexType="btree">
+         <column name="status" />
+      </index>
+   </table>
+   <table name="canto_gallery_data" resource="default" engine="innodb" comment="Cmcpro Gallery Image Tracking">
+      <column xsi:type="int" name="id" padding="10" unsigned="true" nullable="false" identity="true" comment="id" />
+      <column xsi:type="int" name="product_id" padding="10" unsigned="true" nullable="false" comment="Product Id" />
+      <column xsi:type="varchar" name="sku" length="64" nullable="true" comment="Product Sku" />
+      <column xsi:type="varchar" name="canto_md_id" length="255" nullable="true" comment="Cmcpro Media Id" />
+      <column xsi:type="text" name="item_url" nullable="true" comment="Cmcpro Image Url" />
+      <column xsi:type="varchar" name="gallery_file" length="255" nullable="true" comment="Magento Gallery File" />
+      <column xsi:type="int" name="value_id" padding="10" unsigned="true" nullable="true" comment="Media Gallery Value Id" />
+      <column xsi:type="text" name="image_role" nullable="true" comment="Image Role" />
+      <column xsi:type="smallint" name="status" padding="5" unsigned="true" nullable="false" default="1" comment="0 = Failed, 1 = Added, 2 = Replaced, 3 = Removed" />
+      <column xsi:type="text" name="message" nullable="true" comment="Message" />
+      <column xsi:type="datetime" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created At"/>
+      <column xsi:type="datetime" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Updated At"/>
+      <constraint xsi:type="primary" referenceId="PRIMARY">
+         <column name="id" />
+      </constraint>
+      <index referenceId="CANTO_GALLERY_DATA_PRODUCT_ID" indexType="btree">
+         <column name="product_id" />
+      </index>
+   </table>
+   <table name="canto_webhook_log" resource="default" engine="innodb" comment="Cmcpro Webhook Log">
+      <column xsi:type="int" name="id" padding="10" unsigned="true" nullable="false" identity="true" comment="Id" />
+      <column xsi:type="varchar" name="asset_id" length="128" nullable="false" comment="Cmcpro asset id" />
+      <column xsi:type="int" name="generation" padding="10" unsigned="true" nullable="false" default="0" comment="Generation" />
+      <column xsi:type="varchar" name="action" length="32" nullable="true" comment="Action" />
+      <column xsi:type="text" name="sku" nullable="true" comment="Product sku" />
+      <column xsi:type="varchar" name="status" length="32" nullable="true" comment="Status" />
+      <column xsi:type="varchar" name="ack_result" length="32" nullable="true" comment="Ack Result" />
+      <column xsi:type="text" name="message" nullable="true" comment="Message" />
+      <column xsi:type="datetime" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created At" />
+      <constraint xsi:type="primary" referenceId="PRIMARY">
+         <column name="id" />
+      </constraint>
+      <index referenceId="CANTO_WEBHOOK_LOG_ASSET_ID" indexType="btree">
+         <column name="asset_id" />
+      </index>
    </table>
 </schema>

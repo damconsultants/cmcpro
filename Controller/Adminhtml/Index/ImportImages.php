@@ -4,6 +4,11 @@ namespace DamConsultants\Cmcpro\Controller\Adminhtml\Index;
 class ImportImages extends \Magento\Backend\App\Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::import';
+
+    /**
      * @var $_pageFactory
      */
     protected $_pageFactory;
@@ -101,16 +106,9 @@ class ImportImages extends \Magento\Backend\App\Action
         $new_image_json = [];
         $image = $this->cookieManager->getCookie('canto_image');
         $result = $this->resultJsonFactory->create();
-        $product = $this->_product->load($id);
         $storeId = $this->storeManagerInterface->getStore()->getId();
         try {
-            $dir_path = "canto _temp/";
-            $img_dir = BP . '/pub/media/wysiwyg/' . $dir_path;
-
-            if (!$this->file->fileExists($img_dir)) {
-                $this->file->mkdir($img_dir, 0755, true);
-            }
-
+            $img_array = [];
             if (!empty($canto_image)) {
                 $img_array =  json_decode($canto_image, true);
             } elseif (!empty($image)) {
@@ -118,16 +116,20 @@ class ImportImages extends \Magento\Backend\App\Action
             } elseif (!empty($canto_multi_img)) {
                 $img_array =  json_decode($canto_multi_img, true);
             }
-            if (count($img_array) > 0) {
-                foreach ($img_array as $k => $item) {
-                    if ($item['item_type'] != 'IMAGE') {
-                        continue;
-                    }
-                    $item_url = trim($item['item_url']);
-                    if (!empty($item_url) && isset($item["is_import"]) && $item["is_import"] == "0") {
-                        $this->importImageItem($product, $item, $item_url, $img_dir);
-                        $img_array[$k]["is_import"] = "1";
-                    }
+            if (!is_array($img_array)) {
+                $img_array = [];
+            }
+            // The gallery download/add is handled centrally by ImportToGalleryPlugin when
+            // canto_multi_img is written below - the same path a normal product save uses.
+            // This controller only flags the rows as imported for the UI and persists the
+            // attribute; fetching/adding the images here as well produced duplicate,
+            // differently named gallery files the plugin did not manage.
+            foreach ($img_array as $k => $item) {
+                if (isset($item['item_type']) && $item['item_type'] == 'IMAGE'
+                    && trim((string) ($item['item_url'] ?? '')) !== ''
+                    && isset($item['is_import']) && $item['is_import'] == "0"
+                ) {
+                    $img_array[$k]['is_import'] = "1";
                 }
             }
             $array_json = json_encode($img_array, true);
@@ -147,67 +149,7 @@ class ImportImages extends \Magento\Backend\App\Action
             return $result_data;
         } catch (\Exception $e) {
             $this->logger->critical($e->getMessage());
+            return $result->setData(['status' => 0, 'message' => $e->getMessage()]);
         }
-    }
-
-    /**
-     * Download one Cmcpro image, add it to the product media gallery and save the product
-     *
-     * @param \Magento\Catalog\Model\Product $product
-     * @param array $item
-     * @param string $item_url
-     * @param string $img_dir
-     * @return void
-     */
-    private function importImageItem($product, $item, $item_url, $img_dir)
-    {
-        $fileInfo = $this->file->getPathInfo($item_url);
-        $basename = $fileInfo['basename'];
-        $file_name = explode("?", $basename);
-        $file_name = $file_name[0];
-        $file_name = str_replace("%20", " ", $file_name);
-        $img_url = $img_dir . $file_name;
-        $roll = $this->getMagentoRoles($item['image_role']);
-        $this->file->write(
-            $img_url,
-            $this->driverFile->fileGetContents($item_url)
-        );
-        $product->addImageToMediaGallery($img_url, $roll, true, false);
-        $img_label = $item["alt_text"];
-        if ($item["alt_text"] != "") {
-            $existingMediaGalleryEntries = $product->getMediaGalleryEntries();
-            foreach ($existingMediaGalleryEntries as $key => $entry) {
-                if (empty($entry['label'])) {
-                    $entry->setLabel($img_label);
-                }
-            }
-            $product->setStoreId(0);
-            $product->setMediaGalleryEntries($existingMediaGalleryEntries);
-        }
-        $product->save();
-    }
-
-    /**
-     * Map Cmcpro role names to Magento image attribute codes
-     *
-     * @param array $image_role
-     * @return array
-     */
-    private function getMagentoRoles($image_role)
-    {
-        $roll = [];
-        if (in_array('Base', $image_role)) {
-            $roll[] = "image";
-        }
-        if (in_array('Small', $image_role)) {
-            $roll[] = "small_image";
-        }
-        if (in_array('Thumbnail', $image_role)) {
-            $roll[] = "thumbnail";
-        }
-        if (in_array('Swatch', $image_role)) {
-            $roll[] = "swatch_image";
-        }
-        return $roll;
     }
 }

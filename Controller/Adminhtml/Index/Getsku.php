@@ -5,6 +5,11 @@ namespace DamConsultants\Cmcpro\Controller\Adminhtml\Index;
 class Getsku extends \Magento\Backend\App\Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::import';
+
+    /**
      * @var protectedattribute.
      *
      */

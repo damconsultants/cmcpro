@@ -14,16 +14,77 @@
                     <frontend_model>DamConsultants\Cmcpro\Block\Adminhtml\System\Config\VersionCheck</frontend_model>
                 </field>
                 <field id="cantodomain" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="1" showInStore="1">
-                    <label>Cmcpro Canto Domain</label>
-                    <comment>Enter your Cmcpro Domain Name Here Without https://.</comment>
-                    <backend_model>DamConsultants\Cmcpro\Model\Config\CantoDomain</backend_model>
+                    <label>Cmcpro Domain</label>
+                    <comment>Enter your Cmcpro Domain Name here, without the https:// prefix.</comment>
                 </field>
 				<field id="licenses_key" translate="label" type="text" sortOrder="4" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>License Key</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
                     <comment>Enter your License Key Here.</comment>
                 </field>
                 <field id="bt_id" translate="label" type="button" sortOrder="4" showInDefault="1" showInWebsite="1" showInStore="1">
                     <frontend_model>DamConsultants\Cmcpro\Block\System\Config\Button</frontend_model>
+                </field>
+            </group>
+        </section>
+        <!-- Cmcpro Webhook config hidden from admin (showInDefault="0"): the webhook
+             feature is dormant (no Canto webhook URL/token yet). Flip showInDefault
+             back to "1" to show it again when real webhook credentials are available. -->
+        <section id="cantowebhook" translate="label" sortOrder="55" showInDefault="0" showInWebsite="0" showInStore="0">
+            <label>Cmcpro Webhook</label>
+            <tab>canto_tab</tab>
+            <resource>DamConsultants_Cmcpro::config</resource>
+            <group id="webhook_credential" translate="label" sortOrder="1" showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Webhook Credential</label>
+                <field id="webhook_api_domain" translate="label" type="text" sortOrder="1" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Webhook API Domain</label>
+                    <comment>Enter your Webhook API Domain Here.(Ex. https://example.com)</comment>
+                </field>
+                <field id="webhook_authorization_key" translate="label" type="obscure" sortOrder="2" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Authorization Key</label>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <comment>Enter your Webhook API Authorization Key Here.</comment>
+                </field>
+            </group>
+            <group id="webhook_cron" translate="label" sortOrder="2" showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Webhook Changes Cron</label>
+                <field id="webhook_enable" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enable Cron</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="webhook_limit" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enter Your Asset Limit</label>
+                    <validate>validate-digits validate-greater-than-zero</validate>
+                    <comment>Enter Your Only Number.</comment>
+                    <depends>
+                        <field id="webhook_enable">1</field>
+                    </depends>
+                </field>
+                <field id="webhook_frequency" translate="label" type="select" sortOrder="3" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Frequency</label>
+                    <source_model>DamConsultants\Cmcpro\Model\Config\Source\Frequency</source_model>
+                    <backend_model>DamConsultants\Cmcpro\Model\Config\WebhookCronConfig</backend_model>
+                    <comment>Select The Cron Frequency.</comment>
+                    <depends>
+                        <field id="webhook_enable">1</field>
+                    </depends>
+                </field>
+                <field id="your_min_webhook_frequency" translate="label" type="text" sortOrder="4" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enter Minutes</label>
+                    <validate>validate-digits</validate>
+                    <comment>Enter Your Only Number.</comment>
+                    <depends>
+                        <field id="webhook_frequency">E</field>
+                        <field id="webhook_enable">1</field>
+                    </depends>
+                </field>
+                <field id="webhook_time" translate="label comment" sortOrder="5" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Start Time</label>
+                    <comment>Select The Cron Start Time.</comment>
+                    <depends>
+                        <field id="webhook_frequency" separator=",">D,W,M</field>
+                        <field id="webhook_enable">1</field>
+                    </depends>
                 </field>
             </group>
         </section>
@@ -38,7 +99,7 @@
                     <source_model>DamConsultants\Cmcpro\Model\Config\Source\Select</source_model>
                     <comment>Select the attribute whose data you want to sync.</comment>
                 </field>
-                <field id="sku_limit" translate="label" type="text" sortOrder="2" showInDefault="2" showInWebsite="1" showInStore="1">
+                <field id="sku_limit" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Enter Your Sku Limit</label>
                     <validate>validate-digits</validate>
                     <comment>Enter Your Only Number.</comment>
@@ -51,13 +112,13 @@
                     <label>Product Sku</label>
                     <comment>Enter Sku code with comma separated.(Ex. 24-MB01,25-MB02,26-MB03).</comment>
                 </field>
-                <field id="bt_id_2" translate="label" type="button" sortOrder="5" showInDefault="1" showInWebsite="1" showInStore="2">
+                <field id="bt_id_2" translate="label" type="button" sortOrder="5" showInDefault="1" showInWebsite="1" showInStore="1">
                     <frontend_model>DamConsultants\Cmcpro\Block\System\Config\GetSyncButton</frontend_model>
                 </field>
-                <field id="bt_id_1" translate="label" type="button" sortOrder="6" showInDefault="1" showInWebsite="1" showInStore="3">
+                <field id="bt_id_1" translate="label" type="button" sortOrder="6" showInDefault="1" showInWebsite="1" showInStore="1">
                     <frontend_model>DamConsultants\Cmcpro\Block\System\Config\SyncButton</frontend_model>
                 </field>
-				<field id="bt_id_3" translate="label" type="button" sortOrder="7" showInDefault="1" showInWebsite="1" showInStore="3">
+				<field id="bt_id_3" translate="label" type="button" sortOrder="7" showInDefault="1" showInWebsite="1" showInStore="1">
                     <frontend_model>DamConsultants\Cmcpro\Block\System\Config\SyncAllButton</frontend_model>
                 </field>
             </group>
@@ -162,7 +223,7 @@
                     <label>Enable Cron</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="delete_cron_last_time" translate="label" type="text" sortOrder="2" showInDefault="2" showInWebsite="1" showInStore="1">
+                <field id="delete_cron_last_time" translate="label" type="text" sortOrder="2" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>Last Cron Time</label>
 					<frontend_model>DamConsultants\Cmcpro\Block\System\Config\Form\Field\Disable</frontend_model>
                 </field>
@@ -194,6 +255,47 @@
                 </field>
                 <field id="delete_canto_info" translate="label" type="button" sortOrder="5" showInDefault="1" showInWebsite="1" showInStore="1">
                     <frontend_model>DamConsultants\Cmcpro\Block\System\Config\DeleteDataProduct</frontend_model>
+                </field>
+            </group>
+            <group id="update_all_canto" translate="label" sortOrder="14" showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Update All SKU</label>
+                <field id="update_all_enable" translate="label" type="select" sortOrder="1" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enable Cron</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="update_all_frequency" translate="label" type="select" sortOrder="2" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Frequency</label>
+                    <source_model>DamConsultants\Cmcpro\Model\Config\Source\Frequency</source_model>
+                    <backend_model>DamConsultants\Cmcpro\Model\Config\UpdateAllCronConfig</backend_model>
+                    <comment>Select The Cron Frequency.</comment>
+                    <depends>
+                        <field id="update_all_enable">1</field>
+                    </depends>
+                </field>
+                <field id="your_min_update_all_frequency" translate="label" type="text" sortOrder="3" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enter Minutes</label>
+                    <validate>validate-digits</validate>
+                    <comment>Enter Your Only Number.</comment>
+                    <depends>
+                        <field id="update_all_frequency">E</field>
+                        <field id="update_all_enable">1</field>
+                    </depends>
+                </field>
+                <field id="update_all_time" translate="label comment" sortOrder="4" type="time" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Start Time</label>
+                    <comment>Select The Cron Start Time.</comment>
+                    <depends>
+                        <field id="update_all_frequency" separator=",">D,W,M</field>
+                        <field id="update_all_enable">1</field>
+                    </depends>
+                </field>
+            </group>
+            <group id="nightly_reconcile" translate="label" sortOrder="15" showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Nightly Full Reconcile</label>
+                <field id="reconcile_enable" translate="label comment" type="select" sortOrder="1" showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enable Cron</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Nightly (02:00) re-queue of every product that holds Canto media, so each one is re-checked against Canto and any drift (changed or removed assets) is corrected. Disabled by default.</comment>
                 </field>
             </group>
         </section>

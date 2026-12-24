@@ -12,12 +12,50 @@ var singleCountLoad = 50;
 var apiNextStart = 0;
 var isLoadingComplete = false;
 var _formatDistrict = '';
+
+var _allowedTenantSuffixes = [
+    "flightbycanto.com",
+    "staging.cantoflight.com",
+    "canto.com",
+    "canto.global",
+    "canto.de",
+    "cantodemo.com"
+];
+
+function escapeHtml(value) {
+    return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function isAllowedTenant(host) {
+    if (!host || !/^[a-z0-9.-]+$/i.test(host)) {
+        return false;
+    }
+    for (var i = 0; i < _allowedTenantSuffixes.length; i++) {
+        var suffix = _allowedTenantSuffixes[i];
+        if (host === suffix || host.slice(-(suffix.length + 1)) === "." + suffix) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* -----------------canto API start-------------------------------------------------------------*/
 
 function setToken(tokenInfo){
 
     _accessToken = tokenInfo.accessToken;
-    _tenants = tokenInfo.refreshToken;
+    /* The vendor protocol delivers the tenant hostname in the refreshToken field;
+       validate it before using it as an API hostname. */
+    if (isAllowedTenant(tokenInfo.refreshToken)) {
+        _tenants = tokenInfo.refreshToken;
+    } else {
+        console.error("Cmcpro: rejected invalid tenant hostname.");
+    }
     _tokenType = tokenInfo.tokenType;
     _APIHeaders = {
         "Authorization": _tokenType + " " + _accessToken,
@@ -218,7 +256,7 @@ cantoAPI.logout = function(){
     var targetWindow = parent;
     var data = {};
     data.type = "cantoLogout";
-    targetWindow.postMessage(data, '*');
+    targetWindow.postMessage(data, window.location.origin);
 };
 
 cantoAPI.insertImage = function(imageArray){
@@ -307,7 +345,7 @@ cantoAPI.insertImage = function(imageArray){
                 },
                 complete: function() {
                     var targetWindow = parent;
-                    targetWindow.postMessage(data, '*');
+                    targetWindow.postMessage(data, window.location.origin);
                 }
             });
         }
@@ -327,6 +365,11 @@ $(document).ready(function(){
 
 
     window.onmessage=function(event){
+        /* This page is served from the same origin as the admin page that embeds it;
+           only accept messages from that origin. */
+        if (event.origin !== window.location.origin) {
+            return;
+        }
         var data = event.data;
         tokenInfo = data;
         if(tokenInfo && tokenInfo.accessToken && tokenInfo.accessToken.length >0)
@@ -350,7 +393,7 @@ function getTokenInfo(){
     var targetWindow = parent;
     var data = {};
     data.type = "getTokenInfo";
-    targetWindow.postMessage(data, '*');
+    targetWindow.postMessage(data, window.location.origin);
 }
 
 function getFrameDom() {
@@ -369,7 +412,7 @@ function addEventListener() {
         _tokenType = tokenInfo.tokenType;
     });
 
-    $(document).off('click').on("click","#treeviewSwitch",function(e){
+    $(document).off('click.cmcpro').on("click.cmcpro","#treeviewSwitch",function(e){
         if($('#treeviewSection').hasClass("expanded")){
             $('#treeviewSection').stop().animate({
                 left: '-20%'
@@ -397,7 +440,7 @@ function addEventListener() {
         }
 
     })
-    .on("click",".type-font",function(e){
+    .on("click.cmcpro",".type-font",function(e){
         searchedBy = "byScheme";
         $(".type-font").removeClass("current");
         $(this).addClass("current");
@@ -415,7 +458,7 @@ function addEventListener() {
         cantoAPI.getFilterList(data, imageListDisplay);
         
     })
-    .on("click","#selectAllBtn",function(e){
+    .on("click.cmcpro","#selectAllBtn",function(e){
         // var isAllSelectedMode = $(this).hasClass("all-selected");
         // if(isAllSelectedMode){
             self.find('.single-image .select-box').removeClass("icon-s-Ok2_32");
@@ -426,7 +469,7 @@ function addEventListener() {
         // }
         handleSelectedMode();
     })
-    .on("click","#insertAssetsBtn",function(e){
+    .on("click.cmcpro","#insertAssetsBtn",function(e){
         self.find(".loading-icon").removeClass("hidden");
         var assetArray = [];
         var selectedArray = self.find(".single-image .icon-s-Ok2_32").closest(".single-image");
@@ -441,17 +484,27 @@ function addEventListener() {
         }
         cantoAPI.insertImage(assetArray);
     })
-    .on("click",".icon-s-Fullscreen",function(e){
+    .on("click.cmcpro",".icon-s-Fullscreen",function(e){
         e.cancelBubble = true;
         e.stopPropagation();
         e.preventDefault();
         self.find(".loading-icon").removeClass("hidden");
         var targetURL = $(e.currentTarget).closest(".single-image").data("xurl");
-        // cantoAPI.getOriginalResourceUrl(targetURL, displayFullyImage);
-        var previewURL = targetURL + "?Authorization=" + _accessToken;
-        displayFullyImage(previewURL);
+        /* Never append the access token to the URL: request the public direct URI
+           with the Authorization header instead. */
+        $.ajax({
+            type: "GET",
+            headers: _APIHeaders,
+            url: targetURL + 'URI/2000',
+            error: function() {
+                self.find(".loading-icon").addClass("hidden");
+            },
+            success: function(directUrl) {
+                displayFullyImage(directUrl);
+            }
+        });
     })
-    .on("click",".single-image",function(e){
+    .on("click.cmcpro",".single-image",function(e){
         self.find(".loading-icon").removeClass("hidden");
         //display image
         var targetURL = $(e.currentTarget).closest(".single-image").data("xurl");
@@ -466,12 +519,12 @@ function addEventListener() {
         // cantoAPI.getDetail(id, scheme, imageDetail);
         cantoAPI.getDetail(id, scheme, imageNewDetail);
     })
-    .on("click","#logoutBtn",function(e){
+    .on("click.cmcpro","#logoutBtn",function(e){
         $(".loading-icon").removeClass("hidden");
         cantoAPI.logout();
     })
     //treeview event
-    .on("click","#treeviewSection ul li",function(e){
+    .on("click.cmcpro","#treeviewSection ul li",function(e){
         e.cancelBubble = true;
         e.stopPropagation();
         e.preventDefault();
@@ -517,7 +570,7 @@ function addEventListener() {
         }
 
     })
-    .on("click","#globalSearchBtn",function(e){
+    .on("click.cmcpro","#globalSearchBtn",function(e){
         var value = self.find("#globalSearch input").val();
         if(!value){
             //load init image list.
@@ -592,10 +645,10 @@ function imageListDisplay(imageList) {
             if(d.name.length>150){
                 disname = d.name.substr(0,142) + '...' + d.name.substr(-5);
             }
-            html += '<div class="single-image" data-id="' + d.id + '" data-scheme="' + d.scheme + '" data-xurl="' + d.url.preview + '" data-name="' + d.name + '" data-size="' + d.size + '" >';
-            html += '<img id="' + d.id + '" src="https://s3-us-west-2.amazonaws.com/static.dmc/universal/icon/back.png" alt="' + d.scheme + '">';
+            html += '<div class="single-image" data-id="' + escapeHtml(d.id) + '" data-scheme="' + escapeHtml(d.scheme) + '" data-xurl="' + escapeHtml(d.url.preview) + '" data-name="' + escapeHtml(d.name) + '" data-size="' + escapeHtml(d.size) + '" >';
+            html += '<img id="' + escapeHtml(d.id) + '" src="./icon/back.png" alt="' + escapeHtml(d.scheme) + '">';
             html += '<div class="mask-layer"></div>';
-            html += '<div class="single-image-name">' + disname + '</div>';
+            html += '<div class="single-image-name">' + escapeHtml(disname) + '</div>';
             //icon-s-Ok2_32
             html += '<span class="select-box icon-s-UnselectedCheck_32  "></span><span class="select-icon-background"></span>';
             html += '</div>';
@@ -706,11 +759,11 @@ function displayFullyImage(src) {
 
 function imageDetail(detailData) {
     if(detailData){
-        self.find("#imageDetailModal_name").html(detailData.name);
-        self.find("#imageDetailModal_size").html(detailData.size + "KB");
-        self.find("#imageDetailModal_created").html(dateHandler(detailData.created));
-        self.find("#imageDetailModal_uploaded").html(dateHandler(detailData.lastUploaded));
-        self.find("#imageDetailModal_status").html(detailData.approvalStatus);
+        self.find("#imageDetailModal_name").text(detailData.name);
+        self.find("#imageDetailModal_size").text(detailData.size + "KB");
+        self.find("#imageDetailModal_created").text(dateHandler(detailData.created));
+        self.find("#imageDetailModal_uploaded").text(dateHandler(detailData.lastUploaded));
+        self.find("#imageDetailModal_status").text(detailData.approvalStatus);
         self.find("#insertIntoPostBtn").data("downloadurl", detailData.url.download);
 
 
@@ -743,16 +796,16 @@ function imageNewDetail(detailData){
         }
     };
     if(detailData){
-        self.find("#imagebox_name").html(detailData.name);
-        self.find("#imagebox_size").html(Math.round(detailData.size/1024) + "KB");
-        self.find("#imagebox_created").html(detailData.metadata ? (detailData.metadata["Create Date"] ? detailData.metadata["Create Date"] : " ") : " ");
-        self.find("#imagebox_uploaded").html(dateHandler(detailData.lastUploaded));
-        self.find("#imagebox_status").html(detailData.approvalStatus);
+        self.find("#imagebox_name").text(detailData.name);
+        self.find("#imagebox_size").text(Math.round(detailData.size/1024) + "KB");
+        self.find("#imagebox_created").text(detailData.metadata ? (detailData.metadata["Create Date"] ? detailData.metadata["Create Date"] : " ") : " ");
+        self.find("#imagebox_uploaded").text(dateHandler(detailData.lastUploaded));
+        self.find("#imagebox_status").text(detailData.approvalStatus);
         var copyrightMoreDom = $("#imagebox_copyright").closest(".detail-item").find(".more");
-        self.find("#imagebox_copyright").html(sliceString(detailData.copyright, copyrightMoreDom, 177));
+        self.find("#imagebox_copyright").text(sliceString(detailData.copyright, copyrightMoreDom, 177));
         self.find("#imagebox_copyright").data("field",detailData.copyright);
         var tactMoreDom = $("#imagebox_tac").closest(".detail-item").find(".more");
-        self.find("#imagebox_tac").html(sliceString(detailData.termsAndConditions, tactMoreDom, 160));
+        self.find("#imagebox_tac").text(sliceString(detailData.termsAndConditions, tactMoreDom, 160));
         self.find("#imagebox_tac").data("field",detailData.termsAndConditions);
         self.find("#insertBtn").data("id", detailData.id);
         self.find("#insertBtn").data("scheme", detailData.scheme);
@@ -769,7 +822,7 @@ function imageNewDetail(detailData){
     });
     self.find('#imagePreviewModal .detail-item .more').off('click').on('click', function() {
         var text = $(this).closest(".detail-item").find(".content").data("field");
-        $(this).closest(".detail-item").find(".content").html(text);
+        $(this).closest(".detail-item").find(".content").text(text);
         $(this).addClass("hidden");
     });
     self.find('#imagePreviewModal #insertBtn').off('click').on('click', function() {
@@ -815,14 +868,14 @@ var treeviewFirstRender = function(data){
         } else if(d.scheme == "folder"){
             listclass = "has-sub-folder";
         }
-        html += '<li data-id="' + d.id + '"  class="' + listclass + '">';
+        html += '<li data-id="' + escapeHtml(d.id) + '"  class="' + listclass + '">';
         var iconStyle = "icon-s-Folder_open-20px";
         if(d.scheme == "album"){
             iconStyle = "icon-s-Album-20px";
         }
         html += '<i class="' + iconStyle + '"></i>';
-        html += '<img src="https://s3-us-west-2.amazonaws.com/static.dmc/universal/icon/cantoloading.gif" class="folder-loading hidden" alt="Loading">';
-        html += '<span>' + d.name + '</span>';
+        html += '<img src="./icon/cantoloading.gif" class="folder-loading hidden" alt="Loading">';
+        html += '<span>' + escapeHtml(d.name) + '</span>';
         html += '</li>';
     });
     html += "</ul>";
@@ -845,13 +898,13 @@ var treeviewRender = function(data){
         if(d.size == 0){
             listclass = "no-child";
         }
-        html += '<li data-id="' + d.id + '"  class="' + listclass + '">';
+        html += '<li data-id="' + escapeHtml(d.id) + '"  class="' + listclass + '">';
         var iconStyle = "icon-s-Folder_open-20px";
         if(d.scheme == "album"){
             iconStyle = "icon-s-Album-20px";
         }
         html += '<i class="' + iconStyle + '"></i>';
-        html += '<span>' + d.name + '</span>';
+        html += '<span>' + escapeHtml(d.name) + '</span>';
         if(d.children && d.children.length){
             html += treeviewRender(d.children);
         }

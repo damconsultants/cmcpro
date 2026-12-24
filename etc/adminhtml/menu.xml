@@ -2,7 +2,11 @@
 
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
    <menu>
-       <add id="DamConsultants_Cmcpro::menu"
+       <!-- Top-level id intentionally unique (::cmcpromenu, not ::menu): a generic
+            "::menu" id renders class ".item-menu", which collides with Mageplaza_Core's
+            ".item-menu" admin-menu icon and showed the Mageplaza glyph here. The unique
+            id falls back to the standard Magento menu icon. ACL resource is unchanged. -->
+       <add id="DamConsultants_Cmcpro::cmcpromenu"
            title="Cmcpro Configuration" module="DamConsultants_Cmcpro"
            sortOrder="10"
            resource="DamConsultants_Cmcpro::menu"
@@ -10,7 +14,7 @@
            <!-- START: new node -->
 		<add id="DamConsultants_Cmcpro::menu_item5"
            title="Meta properties setting" module="DamConsultants_Cmcpro"
-           sortOrder="10" parent="DamConsultants_Cmcpro::menu"
+           sortOrder="10" parent="DamConsultants_Cmcpro::cmcpromenu"
            resource="DamConsultants_Cmcpro::menu_item5"
            />
 		   
@@ -23,7 +27,7 @@
 		  
 		<add id="DamConsultants_Cmcpro::menu_item6"
            title="Cron Log" module="DamConsultants_Cmcpro"
-           sortOrder="10" parent="DamConsultants_Cmcpro::menu"
+           sortOrder="10" parent="DamConsultants_Cmcpro::cmcpromenu"
            resource="DamConsultants_Cmcpro::menu_item6"
            />
        <add id="DamConsultants_Cmcpro::menu_item"
@@ -44,8 +48,8 @@
 	   
 	   <add id="DamConsultants_Cmcpro::menu_item7"
            title="Manual sync Log" module="DamConsultants_Cmcpro"
-           sortOrder="10" parent="DamConsultants_Cmcpro::menu"
-           resource="DamConsultants_Cmcpro::menu_item6"
+           sortOrder="10" parent="DamConsultants_Cmcpro::cmcpromenu"
+           resource="DamConsultants_Cmcpro::menu_item7"
            />
        <add id="DamConsultants_Cmcpro::menu_item2"
            title="Synchronization Log" module="DamConsultants_Cmcpro"
@@ -59,15 +63,29 @@
            action="canto/index/sku"
            resource="DamConsultants_Cmcpro::menu_item9"
            />
+        <add id="DamConsultants_Cmcpro::menu_item10"
+           title="Gallery Image Log" module="DamConsultants_Cmcpro"
+           sortOrder="20" parent="DamConsultants_Cmcpro::menu_item7"
+           action="canto/index/gallery"
+           resource="DamConsultants_Cmcpro::menu_item10"
+           />
        <!-- END:   new node -->
         <!-- START: new node -->
        
 		
        <!-- END:   new node -->
+       <!-- Webhook Log menu hidden: webhook feature is dormant (no Canto webhook
+            URL/token). Uncomment to show it again when webhooks are in use. -->
+       <!-- <add id="DamConsultants_Cmcpro::menu_webhooklog"
+           title="Webhook Log" module="DamConsultants_Cmcpro"
+           sortOrder="25" parent="DamConsultants_Cmcpro::menu_item6"
+           action="canto/index/webhooklog"
+           resource="DamConsultants_Cmcpro::menu_item10"
+           /> -->
 	    <add id="DamConsultants_Cmcpro::menu_item8"
            title="Configuration Settings" module="DamConsultants_Cmcpro"
-           sortOrder="10" parent="DamConsultants_Cmcpro::menu"
-           resource="DamConsultants_Cmcpro::menu_item6"
+           sortOrder="10" parent="DamConsultants_Cmcpro::cmcpromenu"
+           resource="DamConsultants_Cmcpro::menu_item8"
            />
        <add id="DamConsultants_Cmcpro::settings" title="Configuration" module="DamConsultants_Cmcpro" sortOrder="10" resource="Magento_Backend::content" parent="DamConsultants_Cmcpro::menu_item8" action="adminhtml/system_config/edit/section/cantoconfig"/>
    </menu>

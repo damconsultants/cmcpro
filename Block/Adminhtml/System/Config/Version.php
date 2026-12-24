@@ -9,6 +9,35 @@ use Magento\Framework\View\Element\Template;
 class Version extends Template implements RendererInterface
 {
     /**
+     * @var \Magento\Framework\Module\PackageInfo
+     */
+    private $packageInfo;
+
+    /**
+     * @var \Magento\Framework\Escaper
+     */
+    private $escaper;
+
+    /**
+     * Constructor
+     *
+     * @param Template\Context $context
+     * @param \Magento\Framework\Module\PackageInfo $packageInfo
+     * @param \Magento\Framework\Escaper $escaper
+     * @param array $data
+     */
+    public function __construct(
+        Template\Context $context,
+        \Magento\Framework\Module\PackageInfo $packageInfo,
+        \Magento\Framework\Escaper $escaper,
+        array $data = []
+    ) {
+        $this->packageInfo = $packageInfo;
+        $this->escaper = $escaper;
+        parent::__construct($context, $data);
+    }
+
+    /**
      * Render
      *
      * @param AbstractElement $element
@@ -16,8 +45,9 @@ class Version extends Template implements RendererInterface
      */
     public function render(AbstractElement $element)
     {
-        /* Replace '1.0.0' with your actual module version */
-        $version = '1.0.6';
-        return '<div><strong>' . __('Version: %1', $version) . '</strong></div>';
+        $version = $this->packageInfo->getVersion('DamConsultants_Cmcpro');
+        return '<div><strong>'
+            . $this->escaper->escapeHtml(__('Version: %1', $version))
+            . '</strong></div>';
     }
 }

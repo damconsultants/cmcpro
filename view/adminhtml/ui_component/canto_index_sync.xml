@@ -34,7 +34,7 @@
         <massaction name="listing_massaction">
             <argument name="data" xsi:type="array">
                 <item name="data" xsi:type="array">
-                <item name="selectProvider" xsi:type="string">canto_index_sync.canto_index_sync.canto_index_sync_columns.ids</item>
+                <item name="selectProvider" xsi:type="string">canto_index_sync.canto_index_sync.spinner_columns.ids</item>
                 <item name="displayArea" xsi:type="string">bottom</item>
                 <item name="indexField" xsi:type="string">id</item>
                 </item>
@@ -165,6 +165,14 @@
                 </item>
             </argument>
         </column>
+        <column name="sync_source">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="filter" xsi:type="string">text</item>
+                    <item name="label" xsi:type="string" translate="true">Source</item>
+                </item>
+            </argument>
+        </column>
          <column name="lable" class="DamConsultants\Cmcpro\Ui\Component\Listing\Column\Closed">
 			<argument name="data" xsi:type="array">
                 <item name="options" xsi:type="object">DamConsultants\Cmcpro\Model\Config\Source\Status</item>
@@ -176,10 +184,11 @@
 				</item>
 			</argument>
 		</column>
-        <column name="canto_sync_data">
+        <column name="canto_sync_data" class="DamConsultants\Cmcpro\Ui\Component\Listing\Column\AssetList">
             <argument name="data" xsi:type="array">
                 <item name="config" xsi:type="array">
                     <item name="filter" xsi:type="string">text</item>
+                    <item name="bodyTmpl" xsi:type="string">ui/grid/cells/html</item>
                     <item name="label" xsi:type="string" translate="true">Cmcpro Synchronization Data</item>
                 </item>
             </argument>

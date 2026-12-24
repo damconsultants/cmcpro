@@ -11,6 +11,11 @@ use Magento\Framework\Math\Random; // Import Magento Random class
 class Pallsku extends Action implements HttpPostActionInterface
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::import';
+
+    /**
      * @var JsonFactory
      */
     protected $resultJsonFactory;
@@ -92,7 +97,7 @@ class Pallsku extends Action implements HttpPostActionInterface
                     'message' => 'SKUs added to queue Please Copy This '. $numericToken. ' Token'
                 ]);
             } else {
-                $result_data = $result->setData(['status' => 0, 'message' => 'Please enter atleast 21 or more SKUs.']);
+                $result_data = $result->setData(['status' => 0, 'message' => 'Please enter at least one SKU.']);
                 return $result_data;
             }
         } catch (\Exception $e) {

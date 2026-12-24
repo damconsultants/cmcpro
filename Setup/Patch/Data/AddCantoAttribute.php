@@ -37,6 +37,24 @@ class AddCantoAttribute implements DataPatchInterface
     }
 
     /**
+     * Create a product attribute only when it does not exist yet, so upgrades
+     * from older builds (which may already have some of the attributes) still
+     * get every newer attribute added.
+     *
+     * @param EavSetup $eavSetup
+     * @param string $code
+     * @param array $definition
+     * @return void
+     */
+    private function addAttributeIfMissing(EavSetup $eavSetup, $code, array $definition)
+    {
+        if ($eavSetup->getAttributeId(\Magento\Catalog\Model\Product::ENTITY, $code)) {
+            return;
+        }
+        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, $code, $definition);
+    }
+
+    /**
      * @inheritdoc
      */
     public function apply()
@@ -45,13 +63,7 @@ class AddCantoAttribute implements DataPatchInterface
         $this->moduleDataSetup->getConnection()->startSetup();
         $eavSetup = $this->eavSetupFactory->create(['setup' => $this->moduleDataSetup]);
 
-        if ($eavSetup->getAttributeId(\Magento\Catalog\Model\Product::ENTITY, 'canto_multi_img')) {
-            $this->moduleDataSetup->getConnection()->endSetup();
-            return;
-        }
-
-        $eavSetup->removeAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_multi_img');
-        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_multi_img', [
+        $this->addAttributeIfMissing($eavSetup, 'canto_multi_img', [
             'group' => 'Product Details',
             'type' => 'text',
             'sort_order' => 200,
@@ -74,8 +86,7 @@ class AddCantoAttribute implements DataPatchInterface
             'unique' => false,
             'apply_to' => ''
         ]);
-        $eavSetup->removeAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_document');
-        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_document', [
+        $this->addAttributeIfMissing($eavSetup, 'canto_document', [
             'group' => 'Product Details',
             'type' => 'text',
             'backend' => '',
@@ -98,8 +109,7 @@ class AddCantoAttribute implements DataPatchInterface
             'apply_to' => ''
         ]);
 
-        $eavSetup->removeAttribute(\Magento\Catalog\Model\Product::ENTITY, 'use_canto_both_image');
-        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, 'use_canto_both_image', [
+        $this->addAttributeIfMissing($eavSetup, 'use_canto_both_image', [
             'group' => 'Product Details',
             'type' => 'int',
             'sort_order' => 230,
@@ -112,7 +122,6 @@ class AddCantoAttribute implements DataPatchInterface
             'global' => \Magento\Catalog\Model\ResourceModel\Eav\Attribute::SCOPE_GLOBAL,
             'visible' => true,
             'required' => false,
-            'user_defined' => false,
             'user_defined' => true,
             'default' => '',
             'searchable' => false,
@@ -125,8 +134,7 @@ class AddCantoAttribute implements DataPatchInterface
             /* 'attribute_set_id' => '4' */
         ]);
 
-        $eavSetup->removeAttribute(\Magento\Catalog\Model\Product::ENTITY, 'use_canto_cdn');
-        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, 'use_canto_cdn', [
+        $this->addAttributeIfMissing($eavSetup, 'use_canto_cdn', [
             'group' => 'Product Details',
             'type' => 'int',
             'sort_order' => 250,
@@ -139,7 +147,6 @@ class AddCantoAttribute implements DataPatchInterface
             'global' => \Magento\Catalog\Model\ResourceModel\Eav\Attribute::SCOPE_GLOBAL,
             'visible' => true,
             'required' => false,
-            'user_defined' => false,
             'user_defined' => true,
             'default' => '',
             'searchable' => false,
@@ -152,8 +159,9 @@ class AddCantoAttribute implements DataPatchInterface
             /* 'attribute_set_id' => '4' */
         ]);
 
-        $eavSetup->removeAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_isMain');
-        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_isMain', [
+        // Note: the attribute code 'canto_isMain' predates the lowercase attribute-code rule.
+        // It is kept as-is because renaming it would break existing installs.
+        $this->addAttributeIfMissing($eavSetup, 'canto_isMain', [
             'group' => 'Product Details',
             'type' => 'text',
             'backend' => '',
@@ -176,8 +184,7 @@ class AddCantoAttribute implements DataPatchInterface
             'apply_to' => ''
         ]);
 
-        $eavSetup->removeAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_cron_sync');
-        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_cron_sync', [
+        $this->addAttributeIfMissing($eavSetup, 'canto_cron_sync', [
             'group' => 'Product Details',
             'type' => 'text',
             'backend' => '',
@@ -200,8 +207,7 @@ class AddCantoAttribute implements DataPatchInterface
             'apply_to' => ''
         ]);
 
-        $eavSetup->removeAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_auto_replace');
-        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_auto_replace', [
+        $this->addAttributeIfMissing($eavSetup, 'canto_auto_replace', [
             'group' => 'Product Details',
             'type' => 'text',
             'backend' => '',
@@ -223,8 +229,7 @@ class AddCantoAttribute implements DataPatchInterface
             'used_in_product_listing' => true,
             'apply_to' => ''
         ]);
-        $eavSetup->removeAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_delete_cron');
-        $eavSetup->addAttribute(\Magento\Catalog\Model\Product::ENTITY, 'canto_delete_cron', [
+        $this->addAttributeIfMissing($eavSetup, 'canto_delete_cron', [
             'group' => 'Product Details',
             'type' => 'text',
             'backend' => '',

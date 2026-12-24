@@ -58,6 +58,11 @@ class DeleteCronConfig extends \Magento\Framework\App\Config\Value
         $frequency = $this->getData('groups/delete_cron_canto/fields/delete_frequency/value');
         $custom_time = $this->getData('groups/delete_cron_canto/fields/your_min_delete_frequency/value');
         $every_min =  \DamConsultants\Cmcpro\Model\Config\Source\Frequency::EVERY_TEN_TIME;
+        if ($frequency == $every_min && (!is_numeric($custom_time) || (int)$custom_time < 1)) {
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('Please enter a valid number of minutes for the cron frequency.')
+            );
+        }
         if ($frequency == $every_min) {
             $cronExprArray = [
                 '*/'.$custom_time, /*Minute*/
@@ -96,7 +101,10 @@ class DeleteCronConfig extends \Magento\Framework\App\Config\Value
                 'crontab/default/jobs/damConsultants_canto_delete_cron/run/model'
             )->save();
         } catch (\Exception $e) {
-            $this->messageManager->addException($e, __('We can\'t save the cron expression.'));
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('We can\'t save the cron expression.'),
+                $e
+            );
         }
         return parent::afterSave();
     }

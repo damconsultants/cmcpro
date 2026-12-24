@@ -2,21 +2,16 @@
 
 namespace DamConsultants\Cmcpro\Plugin\Product\View\Type;
 
-use Magento\Framework\Json\DecoderInterface;
-use Magento\Framework\Json\EncoderInterface;
+use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Catalog\Helper\Product as ProductHelper;
 use Magento\ConfigurableProduct\Block\Product\View\Type\Configurable as ConfigurableBlock;
 
 class Configurable
 {
     /**
-     * @var EncoderInterface
+     * @var Json
      */
-    protected $jsonEncoder;
-    /**
-     * @var DecoderInterface
-     */
-    protected $jsonDecoder;
+    protected $serializer;
     /**
      * @var ProductHelper
      */
@@ -33,21 +28,18 @@ class Configurable
     /**
      * Constructor
      *
-     * @param DecoderInterface $jsonDecoder
-     * @param EncoderInterface $jsonEncoder
+     * @param Json $serializer
      * @param ProductHelper $productHelper
      * @param \Magento\ConfigurableProduct\Helper\Data $helper
      * @param \DamConsultants\Cmcpro\Helper\Data $cantohelper
      */
     public function __construct(
-        DecoderInterface $jsonDecoder,
-        EncoderInterface $jsonEncoder,
+        Json $serializer,
         ProductHelper $productHelper,
         \Magento\ConfigurableProduct\Helper\Data $helper,
         \DamConsultants\Cmcpro\Helper\Data $cantohelper
     ) {
-        $this->jsonEncoder = $jsonEncoder;
-        $this->jsonDecoder = $jsonDecoder;
+        $this->serializer = $serializer;
         $this->helper = $helper;
         $this->productHelper = $productHelper;
         $this->cantohelper = $cantohelper;
@@ -62,10 +54,35 @@ class Configurable
      */
     public function afterGetJsonConfig(ConfigurableBlock $subject, $result)
     {
-        $result = $this->jsonDecoder->decode($result);
-        $result['images'] = $this->getOptionImages($subject);
-        $result['enable'] = $this->cantohelper->cantoimageconfig();
-        return $this->jsonEncoder->encode($result);
+        if (!$this->hasCantoData($subject)) {
+            return $result;
+        }
+
+        $config = $this->serializer->unserialize($result);
+        if (!is_array($config)) {
+            return $result;
+        }
+        $config['images'] = $this->getOptionImages($subject);
+        $config['enable'] = $this->cantohelper->cantoimageconfig();
+        return $this->serializer->serialize($config);
+    }
+
+    /**
+     * Check whether any allowed product actually carries Cmcpro data
+     *
+     * @param ConfigurableBlock $subject
+     * @return bool
+     */
+    private function hasCantoData(ConfigurableBlock $subject)
+    {
+        foreach ($subject->getAllowProducts() as $product) {
+            if (($product->getUseCantoBothImage() == 1 || $product->getUseCantoCdn() == 1)
+                && !empty($product->getData('canto_multi_img'))
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -119,6 +136,9 @@ class Configurable
         // Once a Base image is found, isMain stays true for the remaining items (existing behaviour)
         $role_image = false;
         foreach ($decodedCantoImages as $key => $cantoImage) {
+            if (!is_array($cantoImage)) {
+                continue;
+            }
             if ($this->isBaseImage($cantoImage)) {
                 $role_image = true;
             }
@@ -136,7 +156,11 @@ class Configurable
      */
     private function isBaseImage($cantoImage)
     {
-        if ($cantoImage['item_type'] != 'IMAGE' || !isset($cantoImage['image_role'])) {
+        if (!isset($cantoImage['item_type'])
+            || $cantoImage['item_type'] != 'IMAGE'
+            || !isset($cantoImage['image_role'])
+            || !is_array($cantoImage['image_role'])
+        ) {
             return false;
         }
 
@@ -160,6 +184,7 @@ class Configurable
      */
     private function buildCantoImageItem($cantoImage, $key, $role_image)
     {
+        $itemType = $cantoImage['item_type'] ?? '';
         return [
             'thumb' => $cantoImage['thum_url'] ?? '',
             'img' => $cantoImage['item_url'] ?? '',
@@ -167,9 +192,9 @@ class Configurable
             'caption' => $cantoImage['alt_text'] ?? '',
             'position' => $key + 1,
             'isMain' => $role_image,
-            'type' => ($cantoImage['item_type'] == 'IMAGE') ? 'image' : 'video',
-            'videoUrl' => ($cantoImage['item_type'] == 'VIDEO') ? $cantoImage['item_url'] : null,
-            'src' => ($cantoImage['item_type'] == 'VIDEO') ? $cantoImage['item_url'] : null,
+            'type' => ($itemType == 'IMAGE') ? 'image' : 'video',
+            'videoUrl' => ($itemType == 'VIDEO') ? ($cantoImage['item_url'] ?? null) : null,
+            'src' => ($itemType == 'VIDEO') ? ($cantoImage['item_url'] ?? null) : null,
         ];
     }
 

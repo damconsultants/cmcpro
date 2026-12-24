@@ -5,25 +5,25 @@ namespace DamConsultants\Cmcpro\Plugin\Minicart;
 class Image
 {
     /**
-     * @var $_registry
+     * @var \Magento\Framework\Registry
      */
     protected $_registry;
     /**
-     * @var $_registry
+     * @var \Magento\Catalog\Api\ProductRepositoryInterface
      */
-    protected $product;
+    protected $productRepository;
 
     /**
      * Image
      * @param \Magento\Framework\Registry $Registry
-     * @param \Magento\Catalog\Model\Product $product
+     * @param \Magento\Catalog\Api\ProductRepositoryInterface $productRepository
      */
     public function __construct(
         \Magento\Framework\Registry $Registry,
-        \Magento\Catalog\Model\Product $product
+        \Magento\Catalog\Api\ProductRepositoryInterface $productRepository
     ) {
         $this->_registry = $Registry;
-        $this->product = $product;
+        $this->productRepository = $productRepository;
     }
 
     /**
@@ -40,16 +40,18 @@ class Image
     ) {
         $data = $proceed($item);
         $productId = $item->getProduct()->getId();
-        $product = $this->product->load($productId);
+        try {
+            $product = $this->productRepository->getById($productId);
+        } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
+            return $data;
+        }
         $cantoImage = $product->getData('canto_multi_img');
         if (empty($cantoImage)) {
-            $data['product_image']['src'];
             return $data;
         }
 
         $json_value = json_decode($cantoImage, true);
         if (!is_array($json_value) || empty($json_value)) {
-            $data['product_image']['src'];
             return $data;
         }
 
@@ -71,11 +73,11 @@ class Image
         $thumbnail = 'Thumbnail';
         $image_values = null;
         foreach ($json_value as $values) {
-            if (!isset($values['image_role'])) {
+            if (!isset($values['image_role']) || !is_array($values['image_role'])) {
                 continue;
             }
             foreach ($values['image_role'] as $image_role) {
-                if ($image_role == $thumbnail) {
+                if ($image_role == $thumbnail && isset($values['thum_url'])) {
                     $image_values = trim($values['thum_url']);
                 }
             }

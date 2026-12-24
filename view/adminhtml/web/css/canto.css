@@ -73,12 +73,14 @@
     justify-items: center;
 }
 
-li#menu-damconsultants-cmcpro-menu>a:before {
-    content: url('../images/canto_log_magento.png');
-    height: 28px;
-    margin: 0 auto;
-    width: 30px;
-}
+/*
+ * Removed a :before rule on the admin menu item that pointed content:url() at a
+ * module logo image which is not shipped. The missing asset made Magento log a
+ * CRITICAL "Unable to resolve the source file" on every admin page load and
+ * rendered an empty icon. The admin menu icon is already provided via menu.xml.
+ * To restore a custom logo, add the image under view/adminhtml/web/images/ and
+ * re-enable a content:url() rule here.
+ */
 
 /******* 17-03-2023 *********/
 .product-imp-sec {
@@ -176,3 +178,116 @@ li#menu-damconsultants-cmcpro-menu>a:before {
     font-size: 1.1rem;
     font-style: normal;
 }
+
+/* ===== "Selected Cmcpro Assets" (WYSIWYG / PageBuilder content) modal — restyled
+   to match the gallery picker. Scoped to .canto-imgbox-div (canto.js modal). ===== */
+.canto-imgbox-div .middle-content { padding: 4px 2px; }
+.canto-imgbox-div .canto-asset-title {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    margin: 2px 0 18px; font-size: 15px; font-weight: 600; color: #41362f; line-height: 1.4;
+}
+.canto-imgbox-div .canto-asset-title span { color: #9a9a9a; font-family: inherit; font-size: 12px; font-weight: 400; }
+.canto-imgbox-div .canto-asset-title em {
+    font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .5px;
+    background: #fdeee4; color: #eb5202; padding: 3px 10px; border-radius: 11px;
+}
+.canto-imgbox-div .image-boxs { display: flex; flex-wrap: wrap; gap: 18px; }
+.canto-imgbox-div .image-boxs .m-box,
+.canto-imgbox-div .m-box {
+    float: none; width: 210px; padding: 14px; background: #fff;
+    border: 1px solid #e3e3e3; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.05);
+    transition: border-color .14s, box-shadow .14s, background .14s;
+}
+.canto-imgbox-div .m-box:hover { border-color: #f0a373; box-shadow: 0 3px 12px rgba(0,0,0,.08); }
+.canto-imgbox-div .m-box:has(.image_types:checked) {
+    border-color: #eb5202; background: #fff8f4; box-shadow: 0 3px 14px rgba(235,82,2,.16);
+}
+.canto-imgbox-div .m-img {
+    width: auto; height: 160px; margin-bottom: 12px; border-radius: 8px; border: 1px solid #eee;
+    background: #f7f7f6; display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.canto-imgbox-div .m-img img { max-width: 100%; max-height: 100%; width: auto; object-fit: contain; }
+.canto-imgbox-div .m-img--empty { flex-direction: column; gap: 10px; }
+.canto-imgbox-div .m-img--empty::before {
+    content: ""; width: 40px; height: 40px; opacity: .45;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='1.4'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Ccircle cx='8.5' cy='8.5' r='1.6'/%3E%3Cpath d='M21 15l-5-5L5 21'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.canto-imgbox-div .m-img--empty::after { content: "No preview"; font-size: 11.5px; color: #b0b0b0; }
+.canto-imgbox-div .m-content { display: flex; align-items: center; gap: 9px; }
+.canto-imgbox-div .m-content input.image_types { margin: 0; flex: 0 0 auto; width: 16px; height: 16px; accent-color: #eb5202; cursor: pointer; }
+.canto-imgbox-div .m-content label { margin: 0; font-size: 13px; font-weight: 600; color: #333; cursor: pointer; }
+
+/* ===== Moved from gallery.phtml inline so all Cmcpro pickers share one look. ===== */
+
+/* status messages (image + doc gallery) */
+.success-msg-sync, .error-msg-sync { margin:12px 0; padding:12px 16px; border-radius:6px; font-size:13px; line-height:1.4; }
+.success-msg-sync { color:#1a7a3c; background:#e7f6ec; border:1px solid #bce3c8; }
+.error-msg-sync { color:#b3271e; background:#fdeceb; border:1px solid #f5c4c1; }
+
+.admin__control-textarea { height:135px; }
+
+/* picker toolbars (image gallery + doc gallery) */
+.add-video-button-container { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 18px; }
+#external_image.canto-pickup-img-btn, #external_document {
+    background:#eb5202; border:1px solid #eb5202; color:#fff; border-radius:4px;
+    padding:10px 20px; font-size:14px; font-weight:600; line-height:1; cursor:pointer;
+    text-shadow:none; transition:background .12s;
+}
+#external_image.canto-pickup-img-btn:hover, #external_document:hover { background:#d44a00; border-color:#d44a00; }
+#import_image_canto { border-radius:4px; padding:10px 20px; font-size:14px; font-weight:600; float:none !important; }
+
+/* modal action buttons (Save image / Save doc / Sync) -> orange toolbar look */
+button.action-primary.save_image, button.action-primary.save_doc, button.action-primary.sync-selected-assets-btn {
+    background:#eb5202 !important; border:1px solid #eb5202 !important; color:#fff !important;
+    border-radius:4px !important; padding:10px 20px !important; font-size:14px !important; font-weight:600 !important; text-shadow:none !important;
+}
+button.action-primary.save_image:hover, button.action-primary.save_doc:hover, button.action-primary.sync-selected-assets-btn:hover { background:#d44a00 !important; border-color:#d44a00 !important; }
+
+/* "Cmcpro Content" (Canto connector) modal chrome */
+#cantoUCPanel.canto-uc-frame {
+    top:3%; left:50%; transform:translateX(-50%); width:92%; max-width:1200px; height:92%;
+    border:1px solid #e3e3e3; border-radius:10px; overflow:hidden;
+    box-shadow:0 12px 40px rgba(0,0,0,.35), 0 0 0 100vmax rgba(0,0,0,.55);
+}
+#cantoUCPanel.canto-uc-frame .header { display:flex; align-items:center; justify-content:space-between; padding:15px 22px; background:#fff; border-bottom:1px solid #ededed; }
+#cantoUCPanel.canto-uc-frame .header .title { font-size:18px; font-weight:600; color:#41362f; letter-spacing:.2px; }
+#cantoUCPanel.canto-uc-frame .header .close-btn { position:static; top:auto; right:auto; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:22px; color:#777; background:transparent; transition:background .12s, color .12s; }
+#cantoUCPanel.canto-uc-frame .header .close-btn:hover { background:#f3f3f3; color:#eb5202; }
+#cantoUCPanel.canto-uc-frame .canto-uc-subiframe { height:calc(100% - 60px); background:#fff; }
+
+/* image gallery data grid (scoped so it no longer leaks table/tr/td to the admin page) */
+table.dynamic-rows { width:100%; border-collapse:separate; border-spacing:0; text-indent:initial; background:#fff; border:1px solid #e3e3e3; border-radius:8px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+table.dynamic-rows thead th { background:#f5f4f2; color:#41362f; font-size:11.5px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; text-align:left; padding:14px 16px; width:auto; border:0; border-bottom:1px solid #e3e3e3; }
+table.dynamic-rows tbody td { padding:14px 16px; width:auto; vertical-align:middle; color:#303030; border:0; border-bottom:1px solid #f1f0ee; background:#fff; }
+table.dynamic-rows tbody tr { background:#fff !important; }
+table.dynamic-rows tbody tr:hover td { background:#fbfaf9; }
+table.dynamic-rows tbody tr:last-child td { border-bottom:0; }
+table.dynamic-rows tbody td:first-child { width:44px; text-align:center; cursor:move; }
+table.dynamic-rows tbody td:first-child img { width:16px; opacity:.45; }
+table.dynamic-rows .url { width:100%; min-width:170px; box-sizing:border-box; background:#fff; border:1px solid #c2c2c2; border-radius:4px; height:38px; padding:8px 10px !important; font-size:13px; color:#303030; line-height:1.36; box-shadow:none; transition:border-color .12s, box-shadow .12s; }
+table.dynamic-rows .url:focus { border-color:#eb5202; outline:0; box-shadow:0 0 0 2px rgba(235,82,2,.15); }
+table.dynamic-rows select[name="image_rol"] { min-width:135px; border:1px solid #c7c7c7; border-radius:4px; padding:5px; font-size:13px; background:#fafafa; color:#555; }
+table.dynamic-rows [id^="image_"], table.dynamic-rows td video { border:1px solid #e3e3e3; border-radius:6px; background:#fafafa; padding:3px; object-fit:contain; }
+table.dynamic-rows [class^="btnDelete_"] { display:inline-flex; }
+table.dynamic-rows [class^="btnDelete_"] img { width:20px; height:20px; opacity:.55; transition:opacity .12s, transform .12s; }
+table.dynamic-rows [class^="btnDelete_"]:hover img { opacity:1; transform:scale(1.1); }
+@media (max-width:900px){
+    table.dynamic-rows thead th, table.dynamic-rows tbody td { padding:10px; }
+    table.dynamic-rows .url { min-width:120px; }
+}
+
+/* document gallery data grid (cantodoc.phtml) — same look as the image grid */
+table.dynamic-rows-doc { width:100%; border-collapse:separate; border-spacing:0; text-indent:initial; background:#fff; border:1px solid #e3e3e3; border-radius:8px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+table.dynamic-rows-doc thead th { background:#f5f4f2; color:#41362f; font-size:11.5px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; text-align:left; padding:14px 16px; width:auto; border:0; border-bottom:1px solid #e3e3e3; }
+table.dynamic-rows-doc tbody td { padding:14px 16px; width:auto; vertical-align:middle; color:#303030; border:0; border-bottom:1px solid #f1f0ee; background:#fff; }
+table.dynamic-rows-doc tbody tr { background:#fff !important; }
+table.dynamic-rows-doc tbody tr:hover td { background:#fbfaf9; }
+table.dynamic-rows-doc tbody tr:last-child td { border-bottom:0; }
+table.dynamic-rows-doc tbody td:first-child { width:44px; text-align:center; cursor:move; }
+table.dynamic-rows-doc tbody td:first-child img { width:16px; opacity:.45; }
+table.dynamic-rows-doc .url { width:100%; min-width:200px; box-sizing:border-box; background:#fff; border:1px solid #c2c2c2; border-radius:4px; height:38px; padding:8px 10px !important; font-size:13px; color:#303030; line-height:1.36; box-shadow:none; transition:border-color .12s, box-shadow .12s; }
+table.dynamic-rows-doc .url:focus { border-color:#eb5202; outline:0; box-shadow:0 0 0 2px rgba(235,82,2,.15); }
+table.dynamic-rows-doc [class^="btnDelete_"] { display:inline-flex; }
+table.dynamic-rows-doc [class^="btnDelete_"] img { width:20px; height:20px; opacity:.55; transition:opacity .12s, transform .12s; }
+table.dynamic-rows-doc [class^="btnDelete_"]:hover img { opacity:1; transform:scale(1.1); }
+@media (max-width:900px){ table.dynamic-rows-doc thead th, table.dynamic-rows-doc tbody td { padding:10px; } }

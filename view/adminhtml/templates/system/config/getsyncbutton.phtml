@@ -44,7 +44,8 @@
             var params = {
                 product_sku: product_sku,
                 select_attribute: select_attribute,
-                sku_limit: sku_limit
+                sku_limit: sku_limit,
+                form_key: window.FORM_KEY
             };
             new Ajax.Request('<?= $escaper->escapeUrl($block->getAjaxUrl()); ?>', {
                 parameters: params,

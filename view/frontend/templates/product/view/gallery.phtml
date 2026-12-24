@@ -35,15 +35,11 @@ $mainImageData = $mainImage ?
 
 
 $img_url = $mainImageData;
-$one_img = $block->getSingleImage();
-if (!empty($one_img) && $one_img != '0') {
-    $img_url = $one_img;
-}
 ?>
 
 <div class="gallery-placeholder _block-content-loading" data-gallery-role="gallery-placeholder">
     <img alt="main product photo" class="gallery-placeholder__image"
-        src="<?= /* @noEscape */ $img_url /* $mainImageData */ ?>" />
+        src="<?= $escaper->escapeUrl($img_url) ?>" />
 </div>
 
 
@@ -78,8 +74,10 @@ if (!empty($one_img) && $one_img != '0') {
             $(document).on('gallery:loaded', function () {
                 var $fotorama = $('div.gallery-placeholder > div.fotorama');
                 var fotorama = $fotorama.data('fotorama');
-                var data_array = '<?= /* @noEscape */ json_encode($type); ?>';
-                var parsedTest = JSON.parse(data_array);
+                var parsedTest = <?= /* @noEscape */ json_encode(
+                    $type,
+                    JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
+                ); ?>;
 
                 if ($.inArray("VIDEO", parsedTest) >= 0) {
                     $fotorama.on('fotorama:load', function (e, fotorama, extra) {

@@ -12,10 +12,14 @@ define([
   "Magento_PageBuilder/js/resource/resize-observer/ResizeObserver",
   "Magento_PageBuilder/js/events",
   "mage/translate",
+  "cantoUniversalConnector",
 ], function ($, _, uiRegistry, Uploader, modal, ResizeObserver, events, $t) {
   "use strict";
-  var original_img_url = download_link?.split("?") || "";
   var initializedOnce = false;
+
+  var escapeHtml = function (value) {
+    return $("<div>").text(value == null ? "" : String(value)).html().replace(/"/g, "&quot;");
+  };
 
   jQuery("body").append(
     '<div id="popup-modal" style="display:none;"><div id="compactViewContainer"></div></div>'
@@ -287,287 +291,208 @@ define([
 
       return true;
     },
+
+    /**
+     * Open the Cmcpro (Canto) connector, download the selected images into
+     * pub/media/wysiwyg and place the first one into the PageBuilder figure.
+     */
     clickCantoImage: function () {
-      var btn_class = jQuery(".cms_canto_action_btn").attr("class");
-      var exp = btn_class.split(" ");
-      var b_url = exp[exp.length - 1];
-      var base_url = window.location.href;
-      var delimiter = "/";
-      var arrayOfStrings = base_url.split(delimiter);
-      console.log(arrayOfStrings);
-      var AjaxUrl =
-        arrayOfStrings[0] + "//" + arrayOfStrings[2] + "/canto/index";
-      var callurl =
-        arrayOfStrings[0] + "//" + arrayOfStrings[2] + "/canto/cantoindex";
-      var product_id = arrayOfStrings[8];
-      console.log(AjaxUrl);
-      var docicon = "https://img.icons8.com/cotton/2x/regular-document.png";
-      var p_id = jQuery(".cms_canto_action_btn").parent().parent().attr("id");
-      var ident = "#";
-      if (p_id == "" || p_id == undefined) {
-        var res = jQuery(".cms_canto_action_btn")
-          .parent()
-          .parent()
-          .attr("class");
-        if (res != undefined && res != "") {
-          res = res.split(" ");
-          res = Array.from(res);
-          p_id = res[0];
-          ident = ".";
-        } else {
-          p_id = undefined;
+      var cantoConfig = window.cantoUcConfig || {};
+      var callurl = cantoConfig.cantoIndexUrl;
+      var dir_path = "idex";
+
+      if (!callurl) {
+        console.error(
+          "Cmcpro: window.cantoUcConfig.cantoIndexUrl is not available; cannot import images."
+        );
+        return false;
+      }
+
+      function addtodirectory(img_data, file_names) {
+        if (img_data == "") {
+          alert("Something went wrong. Please reload the page and try again.");
           return false;
         }
-      }
-      BynderCompactView.open({
-        /* mode:"SingleSelect", */
-        mode: "MultiSelect",
-        assetTypes: ["image", /* "audio", */ "video", "document"],
-        onSuccess: function (assets, additionalInfo) {
-          console.log("Successfull Cmcpro Click...");
-          var result = assets[0];
-          var image_path = result.derivatives.webImage;
-          console.log("assets");
-          console.log(assets);
 
-          var server_response = canto_media_func(assets, additionalInfo);
-          if (server_response) {
+        $.ajax({
+          showLoader: true,
+          url: callurl,
+          type: "POST",
+          data: {
+            img_data: img_data,
+            form_key: window.FORM_KEY,
+            dir_path: dir_path,
+          },
+          dataType: "json",
+        }).done(function (res) {
+          if (res.status == 1) {
+            $("figure")
+              .find(".pagebuilder-image-uploader-container")
+              .find(".pagebuilder-options-middle")
+              .css("display", "block");
+            $("figure")
+              .find(".pagebuilder-image-uploader-container")
+              .find(".pagebuilder-image-empty-preview")
+              .css("display", "none");
+
+            $.each(file_names, function (i, file_name) {
+              jQuery("figure")
+                .append(
+                  '<img src="' +
+                    escapeHtml(
+                      window.location.origin +
+                        "/media/wysiwyg/" +
+                        dir_path +
+                        "/" +
+                        String(file_name).toLowerCase()
+                    ) +
+                    '" class="canto-view" >'
+                )
+                .trigger("imageAdded");
+            });
+
             return true;
-          } else {
-            return false;
           }
 
-          function canto_media_func(assets, a) {
-            var asset = assets[0];
-            var dataset_ids = [];
-            var dataset_type = [];
-            var video_url = [];
+          alert(res.message);
+          return false;
+        });
+      }
 
-            $.each(assets, function (index, value) {
-              dataset_ids.push(value.databaseId);
-              dataset_type.push(value.type);
-              if (value.__typename == "Video") {
-                video_url[value.databaseId] = value.previewUrls[0];
-              }
-            });
+      var canto_uploader_callback = function (id, assetList) {
+        var type_design =
+          '<div class="main-part canto-imgbox-div"><div class="middle-content">';
+        var total_images = 0;
 
-            var bdomain = localStorage.getItem("cvad");
-            if (typeof bdomain == "undefined" && bdomain == null) {
-              alert("Something went wrong. Re-login system and try again...");
-            }
-            console.log(dataset_ids);
-            console.log(dataset_type);
-            console.log(video_url);
-
-            $.ajax({
-              showLoader: true,
-              url: AjaxUrl,
-              type: "POST",
-              data: {
-                databaseId: dataset_ids,
-                bdomain: bdomain,
-                datasetType: dataset_type,
-              },
-              dataType: "json",
-            }).done(function (data) {
-              console.log(data);
-            
-              var total_images = 0;
-              if (data.status == 2) {
-                alert(data.message);
-                return false;
-              } else if (data.status == 1) {
-                var type_design = "";
-                type_design +=
-                  '<div class="main-part canto-imgbox-div">' +
-                  '<div class="middle-content">' +
-                  '<div class="main-one image-boxs" >';
-
-                $.each(data.data, function (index, r) {
-                  $.each(r, function (i, res) {
-                    var dataset_tag = '<img src="' + res.image_link + '">';
-                    total_images++;
-                    
-                    if (res.dataset_type == "VIDEO") {
-                      dataset_tag =
-                        '<video width="100%" controls><source src="' +
-                        res.image_link +
-                        '" type="video/mp4"><source src="' +
-                        res.main_link +
-                        '" type="video/ogg">Your browser does not support HTML video.</video>';
-                    }
-
-                    var dataset_size = "( Size: " + res.size + ")";
-                    if (res.size == "0x0") {
-                      dataset_size = " ";
-                    }
-
-                    if (res.size == "0x0" && res.dataset_type == "DOCUMENT") {
-                      type_design +=
-                        '<div class="m-box">' +
-                        '<div class="m-img">' +
-                        dataset_tag +
-                        "</div>" +
-                        '<div class="m-content">' +
-                        '<input type="checkbox" class="image_types" id="image_type_' +
-                        total_images +
-                        '" name="image_type_' +
-                        index +
-                        '" value="' +
-                        res.type +
-                        index +
-                        '">' +
-                        '<label for="image_type_' +
-                        total_images +
-                        '">' +
-                        res.type +
-                        " " +
-                        dataset_size +
-                        "</label>" +
-                        "</div>" +
-                        "</div>";
-                    }
-
-                    if (
-                      res.dataset_type == "IMAGE" ||
-                      res.dataset_type == "VIDEO"
-                    ) {
-                      if (res.size != "0x0") {
-                        type_design +=
-                          '<div class="m-box">' +
-                          '<div class="m-img">' +
-                          dataset_tag +
-                          "</div>" +
-                          '<div class="m-content">' +
-                          '<input type="checkbox" class="image_types" id="image_type_' +
-                          total_images +
-                          '" name="image_type_' +
-                          index +
-                          '" value="' +
-                          res.type +
-                          index +
-                          '">' +
-                          '<label for="image_type_' +
-                          total_images +
-                          '">' +
-                          res.type +
-                          " " +
-                          dataset_size +
-                          "</label>" +
-                          "</div>" +
-                          "</div>";
-                      }
-                    }
-                  });
-                });
-                type_design += "</div> </div> </div>";
-                $("#compactViewContainer").html(type_design);
-                var tag_html = "";
-                var options = {
-                  type: "popup",
-                  responsive: true,
-                  innerScroll: true,
-                  title: "Select Cmcpro Image",
-                  buttons: [
-                    {
-                      text: $.mage.__("Continue"),
-                      id: "selected_item_btn",
-                      class: "canto_cms_button",
-                      click: function () {
-                        var selected_types = [];
-                        $(".image_types").each(function () {
-                          var select_val = $(this).val();
-                          if ($(this).prop("checked")) {
-                            selected_types.push(select_val);
-                          }
-                        });
-
-                        var database_videos_array = [];
-                        if (selected_types.length > 0) {
-                          var img_url = "";
-                          var img_url_path = "";
-                          var database_array = [];
-                          $.each(data.data, function (index, r) {
-                            var image_links_test = assets[index].url;
-                            $.each(r, function (i, res) {
-                              image_links_test +=
-                                "&&thumb_link=" + res.image_link + "&&";
-                              var type_val = res.type + index;
-                              if ($.inArray(type_val, selected_types) != -1) {
-                                console.log(res);
-                                if (res.dataset_type == "IMAGE") {
-                                  database_array.push(res.public_url);
-                                }
-                              }
-                            });
-                          });
-
-                          console.log(database_array);
-
-                          addtodirectory(database_array);
-                        } else {
-                          alert("Sorry, you not selected any type ?");
-                        }
-                        this.closeModal();
-                      },
-                    },
-                  ],
-                };
-                var popup = modal(options, $("#popup-modal"));
-                $("#popup-modal").modal("openModal");
-                return true;
-              } else {
-              }
-            });
+        $.each(assetList || [], function (index, asset) {
+          if (asset.scheme != "image") {
+            return;
           }
-          function addtodirectory(img_data) {
-            console.log("add dir");
-            console.log(img_data);
-            var form_keys = $("#form_keys").val();
-            var dir_path = "idex/";
-            if (img_data != "") {
-              $.ajax({
-                showLoader: true,
-                url: callurl,
-                type: "POST",
-                data: {
-                  img_data: img_data,
-                  form_key: form_keys,
-                  dir_path: dir_path,
+          var asset_url = asset.url || {};
+          var preview_url = asset_url.directUrlPreview || asset.directUrlPreview;
+          var original_url =
+            asset_url.directUrlOriginal || asset.directUrlOriginal;
+          var width = parseInt(asset.width, 10) || 0;
+          var height = parseInt(asset.height, 10) || 0;
+          var scale = Math.min(1, 800 / Math.max(width, height, 1));
+          var file_name = asset.name || asset.id;
+          total_images++;
+
+          var asset_types = [
+            {
+              name: "Preview",
+              file_name: "preview-" + file_name,
+              url:
+                preview_url +
+                (preview_url.indexOf("?") > -1 ? "&" : "?") +
+                "magento_name=" +
+                encodeURIComponent("preview-" + file_name),
+              size:
+                Math.round(width * scale) + "x" + Math.round(height * scale),
+            },
+            {
+              name: "Original",
+              file_name: file_name,
+              url:
+                original_url +
+                (original_url.indexOf("?") > -1 ? "&" : "?") +
+                "magento_name=" +
+                encodeURIComponent(file_name),
+              size: width + "x" + height,
+            },
+          ];
+
+          type_design +=
+            '<h3 class="canto-asset-title">' +
+            escapeHtml(file_name) +
+            " <span>(" +
+            escapeHtml(asset.id) +
+            ")</span> <em>IMAGE</em></h3>" +
+            '<div class="main-one image-boxs">';
+          $.each(asset_types, function (k, asset_type) {
+            var input_id = "canto_uploader_" + asset.id + "_" + k;
+            type_design +=
+              '<div class="m-box">' +
+              '<div class="m-img"><img src="' +
+              escapeHtml(preview_url) +
+              '"></div>' +
+              '<div class="m-content">' +
+              '<input type="checkbox" class="image_types" id="' +
+              escapeHtml(input_id) +
+              '" data-url="' +
+              escapeHtml(asset_type.url) +
+              '" data-filename="' +
+              escapeHtml(asset_type.file_name) +
+              '">' +
+              '<label for="' +
+              escapeHtml(input_id) +
+              '">' +
+              escapeHtml(asset_type.name) +
+              (width > 0 ? " ( Size: " + escapeHtml(asset_type.size) + ")" : "") +
+              "</label>" +
+              "</div>" +
+              "</div>";
+          });
+          type_design += "</div>";
+        });
+        type_design += "</div></div>";
+
+        if (!total_images) {
+          alert("Please select an image.");
+          return;
+        }
+
+        $("#compactViewContainer").html(type_design);
+
+        modal(
+          {
+            type: "popup",
+            responsive: true,
+            innerScroll: true,
+            title: "Select Cmcpro Image",
+            buttons: [
+              {
+                text: $.mage.__("Continue"),
+                id: "selected_item_btn",
+                class: "canto_cms_button",
+                click: function () {
+                  var database_array = [];
+                  var file_names = [];
+
+                  $("#compactViewContainer .image_types:checked").each(
+                    function () {
+                      database_array.push($(this).attr("data-url"));
+                      file_names.push($(this).attr("data-filename"));
+                    }
+                  );
+
+                  if (database_array.length > 0) {
+                    addtodirectory(database_array, file_names);
+                  } else {
+                    alert("Sorry, you not selected any type ?");
+                  }
+                  this.closeModal();
                 },
-                dataType: "json",
-              }).done(function (data) {
-                var res = data;
-                console.log("image_data", data);
-                    $('figure').find('.pagebuilder-image-uploader-container').find('.pagebuilder-options-middle').css('display','block');
-                    $('figure').find('.pagebuilder-image-uploader-container').find('.pagebuilder-image-empty-preview').css('display','none');
-                if (res.status == 1) {
-                  jQuery("figure").append(
-                    '<img src=" ' +
-                      arrayOfStrings[0] +
-                      "//" +
-                      arrayOfStrings[2] +
-                      "/media/wysiwyg/" +
-                      dir_path + '/' +
-                      res.file_name +
-                      '" class="canto-view" >'
-                  ).trigger('imageAdded');
-                  jQuery("#YnluZGVy a").click();
-                  return true;
-                } else {
-                  alert(res.message);
-                  return false;
-                }
-              });
-            } else {
-              alert(
-                "Something went wrong. Please reload the page and try again."
-              );
-              return false;
-            }
-          }
-        },
-      });
+              },
+            ],
+          },
+          $("#popup-modal")
+        );
+        $("#popup-modal").modal("openModal");
+      };
+
+      var canto_uploader_options = {
+        env: cantoConfig.env,
+        extensions: "jpg;JPG;jpeg;JPEG;png;PNG;gif;GIF;webp;WEBP",
+        scheme: "image",
+        contentPage: cantoConfig.contentPage,
+      };
+
+      $.cantoUC(canto_uploader_options, canto_uploader_callback);
+      $('<span class="canto-pickup-img-btn"></span>')
+        .appendTo("body")
+        .trigger("click")
+        .remove();
     },
   });
 });

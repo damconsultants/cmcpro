@@ -26,7 +26,7 @@ class SyncDataProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
         array $meta = [],
         array $data = []
     ) {
-        $collection = $CantoSycDataCollectionFactory;
+        $this->collection = $CantoSycDataCollectionFactory->create();
         parent::__construct(
             $name,
             $primaryFieldName,
@@ -34,6 +34,5 @@ class SyncDataProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
             $meta,
             $data
         );
-        return $this->collection = $CantoSycDataCollectionFactory->create();
     }
 }

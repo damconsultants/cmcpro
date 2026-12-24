@@ -26,7 +26,7 @@ class AutoReplaceProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
         array $meta = [],
         array $data = []
     ) {
-        $collection = $CantoAutoReplaceDataCollectionFactory;
+        $this->collection = $CantoAutoReplaceDataCollectionFactory->create();
         parent::__construct(
             $name,
             $primaryFieldName,
@@ -34,6 +34,5 @@ class AutoReplaceProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
             $meta,
             $data
         );
-        return $this->collection = $CantoAutoReplaceDataCollectionFactory->create();
     }
 }

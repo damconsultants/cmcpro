@@ -18,9 +18,9 @@
  */
 namespace DamConsultants\Cmcpro\Model\Config\Source;
 
-use Magento\Framework\Option\ArrayInterface;
+use Magento\Framework\Data\OptionSourceInterface;
 
-class Remove implements ArrayInterface
+class Remove implements OptionSourceInterface
 {
     /**
      * To Array

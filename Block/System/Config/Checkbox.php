@@ -15,6 +15,27 @@ class Checkbox extends Field
     protected $_template = 'DamConsultants_Cmcpro::system/config/checkbox.phtml';
 
     /**
+     * @var \DamConsultants\Cmcpro\Model\Config\Source\Checkbox
+     */
+    protected $checkboxSource;
+
+    /**
+     * Constructor
+     *
+     * @param Context $context
+     * @param \DamConsultants\Cmcpro\Model\Config\Source\Checkbox $checkboxSource
+     * @param array $data
+     */
+    public function __construct(
+        Context $context,
+        \DamConsultants\Cmcpro\Model\Config\Source\Checkbox $checkboxSource,
+        array $data = []
+    ) {
+        $this->checkboxSource = $checkboxSource;
+        parent::__construct($context, $data);
+    }
+
+    /**
      * Retrieve element HTML markup.
      *
      * @param \Magento\Framework\Data\Form\Element\AbstractElement $element
@@ -36,9 +57,7 @@ class Checkbox extends Field
     public function getValues()
     {
         $values = [];
-        $objectManager = \Magento\Framework\App\ObjectManager::getInstance();
-        $val = $objectManager->create(\DamConsultants\Cmcpro\Model\Config\Source\Checkbox::class);
-        $valuess = $val->toOptionArray();
+        $valuess = $this->checkboxSource->toOptionArray();
         foreach ($valuess as $value) {
             $values[$value['value']] = $value['label'];
         }

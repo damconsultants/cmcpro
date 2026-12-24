@@ -24,6 +24,13 @@ class VersionCheck extends Field
     protected $moduleList;
 
     /**
+     * In-request cache of the latest version (false = not fetched yet)
+     *
+     * @var string|null|false
+     */
+    private $latestVersion = false;
+
+    /**
      * Construct
      *
      * @return void
@@ -63,19 +70,30 @@ class VersionCheck extends Field
      */
     public function getLatestVersion()
     {
-        $repoUrl = 'https://api.github.com/repos/damconsultants/cmcpro/releases/latest';
-        $this->curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->curl->setOption(CURLOPT_USERAGENT, 'Magento2');
-        $this->curl->get($repoUrl);
-       
-        $response = $this->curl->getBody();
-        
-        if ($response) {
-            $data = json_decode($response, true);
-            
-            return isset($data['tag_name']) ? ltrim($data['tag_name'], 'v') : null;
+        if ($this->latestVersion !== false) {
+            return $this->latestVersion;
         }
-        return null;
+        $repoUrl = 'https://api.github.com/repos/damconsultants/cmcpro/releases/latest';
+        try {
+            $this->curl->setOption(CURLOPT_RETURNTRANSFER, true);
+            $this->curl->setOption(CURLOPT_USERAGENT, 'Magento2');
+            $this->curl->setOption(CURLOPT_CONNECTTIMEOUT, 5);
+            $this->curl->setOption(CURLOPT_TIMEOUT, 5);
+            $this->curl->get($repoUrl);
+
+            $response = $this->curl->getBody();
+
+            if ($response) {
+                $data = json_decode($response, true);
+                $this->latestVersion = isset($data['tag_name']) ? ltrim($data['tag_name'], 'v') : null;
+            } else {
+                $this->latestVersion = null;
+            }
+        } catch (\Exception $e) {
+            // On failure behave as if no update is available
+            $this->latestVersion = $this->getCurrentVersion();
+        }
+        return $this->latestVersion;
     }
 
     /**

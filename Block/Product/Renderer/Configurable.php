@@ -39,11 +39,16 @@ class Configurable extends \Magento\Swatches\Block\Product\Renderer\Configurable
             return null;
         }
         foreach ($decodedCantoImages as $cantoImage) {
-            if ($cantoImage['item_type'] != 'IMAGE' || !isset($cantoImage['image_role'])) {
+            if (!is_array($cantoImage)
+                || !isset($cantoImage['item_type'])
+                || $cantoImage['item_type'] != 'IMAGE'
+                || !isset($cantoImage['image_role'])
+                || !is_array($cantoImage['image_role'])
+            ) {
                 continue;
             }
             foreach ($cantoImage['image_role'] as $image_role) {
-                if ($image_role == 'Swatch') {
+                if ($image_role == 'Swatch' && isset($cantoImage['thum_url'])) {
                     return $cantoImage['thum_url'];
                 }
             }

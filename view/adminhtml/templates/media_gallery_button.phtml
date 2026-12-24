@@ -1,0 +1,202 @@
+<?php
+/**
+ * "Import Cmcpro Image" button for the STANDALONE Media Gallery page
+ * (route media_gallery/media/index). That page uses a `content` CONTAINER (not a
+ * `media.gallery.container` block), so container.phtml's block-template override
+ * never applied there. This lean template adds just the button + its import modal/JS,
+ * WITHOUT container.phtml's own .media-gallery-container wrapper + component init
+ * (those already exist on the standalone page and would double-initialise it).
+ */
+// phpcs:disable Magento2.Files.LineLength, Generic.Files.LineLength
+?>
+
+<button type="button" name="canto" id="canto_import" class="action- scalable media-gallery-actions-buttons">Import Cmcpro Image</button>
+
+<div id="popup-modal-content" style="display:none;">
+    <div id="compactViewContainer_content"></div>
+</div>
+<input type="hidden" id="ajax_addtofolder" value="<?= $escaper->escapeUrl($block->getUrl('canto/cantoindex/index')); ?>" >
+<input type="hidden" id="form_keys" value="<?= $escaper->escapeHtml($block->getFormKey()); ?>">
+
+<script>
+require([
+    'jquery',
+    'Magento_Ui/js/modal/modal',
+    'cantoUniversalConnector',
+    'mage/loader'
+], function ($, modal) {
+
+    var cantoConfig = window.cantoUcConfig || {};
+
+    var escapeHtml = function (value) {
+        return $('<div>').text(value == null ? '' : String(value)).html().replace(/"/g, '&quot;');
+    };
+
+    var cantoAuth = {};
+
+    // Standalone page: place the button in the page's action toolbar if present,
+    // otherwise leave it where it rendered (inside the gallery content) so it stays visible.
+    var $standaloneActions = jQuery('.page-main-actions .page-actions, .page-actions .page-actions-buttons').first();
+    if ($standaloneActions.length) {
+        jQuery('#canto_import').appendTo($standaloneActions);
+    }
+
+    modal({
+        type: "popup",
+        responsive: true,
+        innerScroll: true,
+        title: "Select Cmcpro Image",
+        buttons: [{
+            text: $.mage.__("Continue"),
+            id: "selected_item_btn",
+            class: "",
+            click: function () {
+                var database_array = [];
+
+                $("#compactViewContainer_content .image_types:checked").each(function () {
+                    database_array.push($(this).attr("data-url"));
+                });
+
+                if (database_array.length > 0) {
+                    addtodirectory(database_array);
+                    this.closeModal();
+                } else {
+                    alert("Sorry, you not selected any type ?");
+                }
+            }
+        }]
+    }, $("#popup-modal-content"));
+
+    var canto_import_callback = function (id, assetList, auth) {
+        cantoAuth = auth || {};
+        var proxyUrl = cantoConfig.previewProxyUrl || "";
+        var type_design = '<div class="main-part canto-imgbox-div"><div class="middle-content">';
+
+        $.each(assetList || [], function (index, asset) {
+            if (asset.scheme != "image") {
+                return;
+            }
+            var asset_url = asset.url || {};
+            var preview_url = asset_url.directUrlPreview || asset.directUrlPreview;
+            var original_url = asset_url.directUrlOriginal || asset.directUrlOriginal;
+            var width = parseInt(asset.width, 10) || 0;
+            var height = parseInt(asset.height, 10) || 0;
+            var scale = Math.min(1, 800 / Math.max(width, height, 1));
+            var file_name = asset.name || asset.id;
+            var asset_types = [{
+                name: "Preview",
+                url: preview_url + (preview_url.indexOf("?") > -1 ? "&" : "?") +
+                    "magento_name=" + encodeURIComponent("preview-" + file_name),
+                size: Math.round(width * scale) + "x" + Math.round(height * scale)
+            }, {
+                name: "Original",
+                url: original_url + (original_url.indexOf("?") > -1 ? "&" : "?") +
+                    "magento_name=" + encodeURIComponent(file_name),
+                size: width + "x" + height
+            }];
+
+            type_design += '<h3 class="canto-asset-title">' + escapeHtml(file_name) +
+                ' <span>(' + escapeHtml(asset.id) + ')</span> <em>IMAGE</em></h3>' +
+                '<div class="main-one image-boxs">';
+            $.each(asset_types, function (k, asset_type) {
+                var input_id = 'canto_import_' + asset.id + '_' + k;
+                type_design += '<div class="m-box">' +
+                    '<div class="m-img"><img data-preview-url="' + escapeHtml(preview_url) + '" alt="" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'m-img--empty\');"></div>' +
+                    '<div class="m-content">' +
+                    '<input type="checkbox" class="image_types" id="' + escapeHtml(input_id) + '"' +
+                    ' data-url="' + escapeHtml(asset_type.url) + '">' +
+                    '<label for="' + escapeHtml(input_id) + '">' + escapeHtml(asset_type.name) +
+                    (width > 0 ? ' ( Size: ' + escapeHtml(asset_type.size) + ')' : '') +
+                    '</label>' +
+                    '</div>' +
+                    '</div>';
+            });
+            type_design += '</div>';
+        });
+        type_design += '</div></div>';
+
+        $("#compactViewContainer_content").html(type_design);
+        // load previews through the server-side proxy (Canto URLs are hot-link protected)
+        $("#compactViewContainer_content .m-img img[data-preview-url]").each(function () {
+            var img = this, p = img.getAttribute("data-preview-url");
+            if (p && proxyUrl) {
+                img.src = proxyUrl + (proxyUrl.indexOf("?") > -1 ? "&" : "?") + "url=" + encodeURIComponent(p);
+            } else {
+                img.style.display = "none";
+                img.parentNode.classList.add("m-img--empty");
+            }
+        });
+        $("#popup-modal-content").modal("openModal");
+    };
+
+    var canto_import_options = {
+        env: cantoConfig.env,
+        extensions: "jpg;JPG;jpeg;JPEG;png;PNG;gif;GIF;webp;WEBP",
+        scheme: "image",
+        contentPage: cantoConfig.contentPage
+    };
+    $.cantoUC(canto_import_options, canto_import_callback);
+
+    $('#canto_import').on('click', function () {
+        $.cantoUC(canto_import_options, canto_import_callback);
+        $('<span class="canto-pickup-img-btn"></span>').appendTo("body").trigger("click").remove();
+    });
+
+    function showSuccessMessage() {
+        var successMessage =
+            '<div class="message message-success success">' +
+                '<div data-ui-id="messages-message-success">' +
+                    'Assets have been successfully uploaded!' +
+                '</div>' +
+            '</div>';
+        $('ul.messages').append(successMessage);
+        $('ul.messages').find('.success').last().hide().fadeIn();
+        setTimeout(function () {
+            $('ul.messages').find('.success').fadeOut(function () { $(this).remove(); });
+        }, 5000);
+    }
+
+    function addtodirectory(img_data) {
+        var callurl = $("#ajax_addtofolder").val();
+        var form_keys = $("#form_keys").val();
+        var dir_path = "canto";
+
+        if (img_data != "") {
+            $.ajax({
+                showLoader: true,
+                url: callurl,
+                type: "POST",
+                data: {
+                    img_data: img_data,
+                    form_key: form_keys,
+                    dir_path: dir_path,
+                    canto_token: cantoAuth.accessToken || '',
+                    canto_token_type: cantoAuth.tokenType || ''
+                },
+                dataType: "json"
+            }).fail(function (xhr) {
+                alert("Import request failed (" + xhr.status + "). Please reload the page and try again.");
+            }).done(function (data) {
+                var res = data;
+                if (res.status == 1) {
+                    require(['uiRegistry'], function (registry) {
+                        var mediaGallery = registry.get('standalone_media_gallery_listing.standalone_media_gallery_listing')
+                            || registry.get('media_gallery_listing.media_gallery_listing');
+                        if (mediaGallery) {
+                            mediaGallery.source.reload({ refresh: true });
+                        }
+                    });
+                    showSuccessMessage();
+                    return true;
+                } else {
+                    alert(res.message);
+                    return false;
+                }
+            });
+        } else {
+            alert("Something went wrong. Please reload the page and try again.");
+            return false;
+        }
+    }
+});
+</script>

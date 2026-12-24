@@ -7,6 +7,11 @@ use Magento\Backend\App\Action\Context;
 class ReSyncData extends Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::resync';
+
+    /**
      * @var $CantoConfigSyncDataFactory
      */
     public $cantoSycDataFactory;
@@ -59,6 +64,7 @@ class ReSyncData extends Action
         $resultRedirect = $this->resultRedirectFactory->create();
         $id = $this->getRequest()->getParam('id');
         $storeId = $this->storeManagerInterface->getStore()->getId();
+        $sku = '';
         try {
             $syncModel = $this->cantoSycDataFactory->create();
             $syncModel->load($id);
@@ -87,12 +93,5 @@ class ReSyncData extends Action
             $this->messageManager->addErrorMessage(__('This SKU ('. $sku.') not available in Products List.'));
         }
         return $resultRedirect->setPath('canto/index/grid');
-    }
-    /**
-     * Is Allowed
-     */
-    public function _isAllowed()
-    {
-        return $this->_authorization->isAllowed('DamConsultants_Cmcpro::resync');
     }
 }

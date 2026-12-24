@@ -10,6 +10,11 @@ use DamConsultants\Cmcpro\Model\ResourceModel\Collection\CantoSycDataCollectionF
 class MassResyncData extends Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::resync';
+
+    /**
      * @var $collectionFactory
      */
     public $collectionFactory;
@@ -114,18 +119,11 @@ class MassResyncData extends Action
                     $updated_values,
                     $storeId
                 );
-                $this->messageManager->addSuccess(__('A total of %1 data(s) have been Re-Sync.', $count));
+                $this->messageManager->addSuccessMessage(__('A total of %1 data(s) have been Re-Sync.', $count));
             }
         } catch (\Exception $e) {
-            $this->messageManager->addError(__($e->getMessage()));
+            $this->messageManager->addErrorMessage(__($e->getMessage()));
         }
         return $this->resultFactory->create(ResultFactory::TYPE_REDIRECT)->setPath('canto/index/grid');
-    }
-    /**
-     * Is Allowed
-     */
-    public function _isAllowed()
-    {
-        return $this->_authorization->isAllowed('DamConsultants_Cmcpro::resync');
     }
 }

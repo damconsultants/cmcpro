@@ -70,6 +70,9 @@ class ReSyncData extends \Magento\Ui\Component\Listing\Columns\Column
     {
         if (isset($dataSource['data']['items'])) {
             foreach ($dataSource['data']['items'] as &$item) {
+                if (!isset($item['sku'])) {
+                    continue;
+                }
                 $sku = $item["sku"];
                 try {
                     $_product = $this->_productRepository->get($sku);
@@ -93,11 +96,13 @@ class ReSyncData extends \Magento\Ui\Component\Listing\Columns\Column
                         }
                     }
                 } catch (Exception $e) {
-                    $collection = $this->cantoSycDataCollectionFactory->create()
-                    ->addFieldToFilter('sku', ['eq' => $sku])->load();
-                    foreach ($collection as $itemToDelete) {
-                        $this->cantoSycDataFactory->create()->load($itemToDelete->getId())->delete();
-                    }
+                    // Rendering must not mutate data: just flag the missing product in the cell
+                    $item[$this->getData('name')] = [
+                        'view' => [
+                            'label' => __('Product missing'),
+                            'class' => 'action-secondary',
+                        ],
+                    ];
                 }
             }
         }

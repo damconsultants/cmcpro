@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Adds the "Import Cmcpro Image" button to the STANDALONE Media Gallery page
+ * (route media_gallery/media/index). That page renders the gallery inside a
+ * `content` CONTAINER (not a `media.gallery.container` block), so a block-template
+ * override can't apply here; instead a lean button block is added into `content`.
+ */
+-->
+<layout xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/layout_generic.xsd">
+    <update handle="canto"/>
+    <referenceContainer name="content">
+        <block name="cmcpro.media.import.button"
+               class="Magento\Backend\Block\Template"
+               template="DamConsultants_Cmcpro::media_gallery_button.phtml"
+               before="-"/>
+    </referenceContainer>
+</layout>

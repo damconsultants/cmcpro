@@ -17,8 +17,12 @@ define([
   "use strict";
 
   var HTML_ID_PLACEHOLDER = "HTML_ID_PLACEHOLDER";
-  var docicon = "https://img.icons8.com/cotton/2x/regular-document.png";
+  var docicon = require.toUrl("DamConsultants_Cmcpro/cantoAssets/icon/Extension.png");
   var cantoConfig = window.cantoUcConfig || {};
+
+  var escapeHtml = function (value) {
+    return $("<div>").text(value == null ? "" : String(value)).html().replace(/"/g, "&quot;");
+  };
 
   jQuery("body").append(
     '<div id="canto-html-modal" style="display:none;"><div id="canto-html-container"></div></div>'
@@ -41,20 +45,20 @@ define([
               var item_type = $(this).attr("data-type");
 
               if (item_type == "image") {
-                tag_html += '<img src="' + item_url + '" class="canto-view" >';
+                tag_html += '<img src="' + escapeHtml(item_url) + '" class="canto-view" >';
               } else if (item_type == "video") {
                 tag_html +=
                   '<video controls class="canto-view" ><source src="' +
-                  item_url +
+                  escapeHtml(item_url) +
                   '" type="video/mp4">Your browser does not support HTML video.</video>';
               } else {
                 tag_html +=
                   '<a href="' +
-                  item_url +
+                  escapeHtml(item_url) +
                   '" class="doc-view"><span class="file-icon"><img src="' +
-                  docicon +
+                  escapeHtml(docicon) +
                   '" width="20px" class="img-icon"></span>' +
-                  $(this).attr("data-name") +
+                  escapeHtml($(this).attr("data-name")) +
                   "</a>";
               }
             });
@@ -106,14 +110,14 @@ define([
         asset_types.push({ name: "Document", url: original_url, size: "" });
       }
 
-      var asset_name = $("<div>").text(asset.name || asset.id).html();
+      var asset_name = escapeHtml(asset.name || asset.id);
       type_design +=
         '<h3 class="canto-asset-title">' +
         asset_name +
         " <span>(" +
-        asset.id +
+        escapeHtml(asset.id) +
         ")</span> <em>" +
-        String(asset.scheme).toUpperCase() +
+        escapeHtml(String(asset.scheme).toUpperCase()) +
         "</em></h3>" +
         '<div class="main-one image-boxs">';
 
@@ -122,23 +126,23 @@ define([
         type_design +=
           '<div class="m-box">' +
           '<div class="m-img"><img src="' +
-          (preview_url || docicon) +
+          escapeHtml(preview_url || docicon) +
           '"></div>' +
           '<div class="m-content">' +
           '<input type="checkbox" class="image_types" id="' +
-          input_id +
+          escapeHtml(input_id) +
           '" data-type="' +
-          asset.scheme +
+          escapeHtml(asset.scheme) +
           '" data-name="' +
           asset_name +
           '" data-url="' +
-          asset_type.url +
+          escapeHtml(asset_type.url) +
           '">' +
           '<label for="' +
-          input_id +
+          escapeHtml(input_id) +
           '">' +
-          asset_type.name +
-          (width > 0 && asset_type.size ? " ( Size: " + asset_type.size + ")" : "") +
+          escapeHtml(asset_type.name) +
+          (width > 0 && asset_type.size ? " ( Size: " + escapeHtml(asset_type.size) + ")" : "") +
           "</label>" +
           "</div>" +
           "</div>";

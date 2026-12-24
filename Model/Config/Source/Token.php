@@ -2,11 +2,11 @@
 
 namespace DamConsultants\Cmcpro\Model\Config\Source;
 
-use Magento\Framework\Option\ArrayInterface;
+use Magento\Framework\Data\OptionSourceInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use DamConsultants\Cmcpro\Model\ResourceModel\Collection\MagentoSkuCollectionFactory as TokenCollectionFactory;
 
-class Token implements ArrayInterface
+class Token implements OptionSourceInterface
 {
     /**
      * @var StoreManagerInterface

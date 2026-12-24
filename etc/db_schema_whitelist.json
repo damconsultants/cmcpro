@@ -4,11 +4,11 @@
             "id": true,
             "property_name": true,
             "property_id": true,
+            "magento_attribute": true,
+            "attribute_id": true,
             "canto_property_slug": true,
             "system_slug": true,
-            "system_name": true,
-            "magento_attribute": true,
-            "attribute_id": true
+            "system_name": true
         },
         "constraint": {
             "PRIMARY": true
@@ -23,7 +23,176 @@
             "media_id": true,
             "remove_for_magento": true,
             "added_on_cron_compactview": true,
-            "added_date": true
+            "lable": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_data_product": {
+        "column": {
+            "canto_id": true,
+            "sku": true,
+            "canto_data": true,
+            "canto_data_type": true,
+            "media_id": true,
+            "remove_for_magento": true,
+            "lable": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "CANTO_DATA_PRODUCT_SKU": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_config_sync_data": {
+        "column": {
+            "id": true,
+            "sku": true,
+            "canto_sync_data": true,
+            "canto_data_type": true,
+            "lable": true,
+            "created_at": true,
+            "updated_at": true,
+            "sync_source": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_temp_data": {
+        "column": {
+            "id": true,
+            "value": true,
+            "product_id": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_default_metaproperty": {
+        "column": {
+            "id": true,
+            "property_name": true,
+            "property_id": true,
+            "canto_property_slug": true,
+            "property_search_query": true,
+            "possible_values": true,
+            "created_at": true,
+            "status": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_temp_doc_data": {
+        "column": {
+            "id": true,
+            "value": true,
+            "product_id": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_cron_replace_data": {
+        "column": {
+            "id": true,
+            "sku": true,
+            "canto_data": true,
+            "media_id": true,
+            "canto_data_type": true,
+            "created_at": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_delete_data": {
+        "column": {
+            "id": true,
+            "sku": true,
+            "media_id": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "media_data": {
+        "column": {
+            "id": true,
+            "sku": true,
+            "media_id": true,
+            "status": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "MEDIA_DATA_SKU": true,
+            "MEDIA_DATA_MEDIA_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "api_response_media_data": {
+        "column": {
+            "id": true,
+            "media_id": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "API_RESPONSE_MEDIA_DATA_MEDIA_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_update_sku": {
+        "column": {
+            "id": true,
+            "sku": true,
+            "select_attribute": true,
+            "select_store": true,
+            "status": true,
+            "token": true
+        },
+        "index": {
+            "CANTO_UPDATE_SKU_STATUS": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "canto_gallery_data": {
+        "column": {
+            "id": true,
+            "product_id": true,
+            "sku": true,
+            "canto_md_id": true,
+            "item_url": true,
+            "gallery_file": true,
+            "value_id": true,
+            "image_role": true,
+            "status": true,
+            "message": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "CANTO_GALLERY_DATA_PRODUCT_ID": true
         },
         "constraint": {
             "PRIMARY": true

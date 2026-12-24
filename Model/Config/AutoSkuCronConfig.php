@@ -58,6 +58,11 @@ class AutoSkuCronConfig extends \Magento\Framework\App\Config\Value
         $frequency = $this->getData('groups/auto_add_canto/fields/auto_add_sku_frequency/value');
         $custom_time = $this->getData('groups/auto_add_canto/fields/your_min_auto_add_sku_frequency/value');
         $every_min =  \DamConsultants\Cmcpro\Model\Config\Source\Frequency::EVERY_TEN_TIME;
+        if ($frequency == $every_min && (!is_numeric($custom_time) || (int)$custom_time < 1)) {
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('Please enter a valid number of minutes for the cron frequency.')
+            );
+        }
         if ($frequency == $every_min) {
             $cronExprArray = [
                 '*/'.$custom_time, /*Minute*/
@@ -96,7 +101,10 @@ class AutoSkuCronConfig extends \Magento\Framework\App\Config\Value
                 'crontab/default/jobs/damConsultants_canto_auto_sku_add_magento/run/model'
             )->save();
         } catch (\Exception $e) {
-            $this->messageManager->addException($e, __('We can\'t save the cron expression.'));
+            throw new \Magento\Framework\Exception\LocalizedException(
+                __('We can\'t save the cron expression.'),
+                $e
+            );
         }
         return parent::afterSave();
     }
@@ -107,13 +115,9 @@ class AutoSkuCronConfig extends \Magento\Framework\App\Config\Value
      */
     public function getConfigValue()
     {
-        $objectManager = \Magento\Framework\App\ObjectManager::getInstance();
-        $scopeConfig = $objectManager->get(\Magento\Framework\App\Config\ScopeConfigInterface::class);
-        $storeManager = $objectManager->get(\Magento\Store\Model\StoreManagerInterface::class);
-        return $scopeConfig->getValue(
+        return $this->_config->getValue(
             "cronimageconfig/auto_add_canto/your_min_auto_add_sku_frequency",
-            \Magento\Store\Model\ScopeInterface::SCOPE_STORE,
-            $storeManager->getStore()->getStoreId()
+            \Magento\Store\Model\ScopeInterface::SCOPE_STORE
         );
     }
 }

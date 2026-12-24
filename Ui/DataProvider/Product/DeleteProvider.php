@@ -26,7 +26,7 @@ class DeleteProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
         array $meta = [],
         array $data = []
     ) {
-        $collection = $CantoDeleteDataCollectionFactory;
+        $this->collection = $CantoDeleteDataCollectionFactory->create();
         parent::__construct(
             $name,
             $primaryFieldName,
@@ -34,6 +34,5 @@ class DeleteProvider extends \Magento\Ui\DataProvider\AbstractDataProvider
             $meta,
             $data
         );
-        return $this->collection = $CantoDeleteDataCollectionFactory->create();
     }
 }

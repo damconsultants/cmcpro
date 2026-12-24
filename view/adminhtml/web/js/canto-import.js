@@ -5,6 +5,11 @@ require([
   "cantoUniversalConnector",
 ], function ($, modal) {
   var cantoConfig = window.cantoUcConfig || {};
+  var cantoVideoAuth = {};
+
+  var escapeHtml = function (value) {
+    return $("<div>").text(value == null ? "" : String(value)).html().replace(/"/g, "&quot;");
+  };
 
   jQuery("body").append(
     '<div id="canto-video-modal" style="display:none;"><div id="canto-video-container"></div></div>'
@@ -25,9 +30,47 @@ require([
               alert("Sorry, you not selected any type ?");
               return false;
             }
-            jQuery("input[name='video_source']").val(selected.attr("data-url")).trigger("change");
-            jQuery("input[name='poster']").val(selected.attr("data-thumb")).trigger("change");
-            this.closeModal();
+            var modal = this;
+            var cantoVideoUrl = selected.attr("data-url");
+            var posterUrl = selected.attr("data-thumb");
+            var importUrl = cantoConfig.importVideoUrl || "";
+
+            // The poster is an image handled by the server-side cache on render.
+            jQuery("input[name='poster']").val(posterUrl).trigger("change");
+
+            // Canto /direct/video URLs are auth-gated + hot-link protected and won't
+            // play in the storefront <video>. Download the file to local media first,
+            // then point the field at the local copy. Fall back to the Canto URL if
+            // the import fails, so behaviour is never worse than before.
+            if (!importUrl) {
+              jQuery("input[name='video_source']").val(cantoVideoUrl).trigger("change");
+              modal.closeModal();
+              return;
+            }
+            $("body").trigger("processStart");
+            $.ajax({
+              url: importUrl,
+              type: "POST",
+              dataType: "json",
+              data: {
+                url: cantoVideoUrl,
+                token: cantoVideoAuth.accessToken || "",
+                token_type: cantoVideoAuth.tokenType || "",
+                form_key: window.FORM_KEY || ""
+              }
+            }).done(function (res) {
+              var finalUrl = (res && res.status == 1 && res.url) ? res.url : cantoVideoUrl;
+              jQuery("input[name='video_source']").val(finalUrl).trigger("change");
+              if (!(res && res.status == 1 && res.url)) {
+                alert((res && res.message) ? res.message : "Could not import the video locally; using the Cmcpro link.");
+              }
+            }).fail(function () {
+              jQuery("input[name='video_source']").val(cantoVideoUrl).trigger("change");
+              alert("Video import request failed; using the Cmcpro link.");
+            }).always(function () {
+              $("body").trigger("processStop");
+              modal.closeModal();
+            });
           },
         },
       ],
@@ -35,7 +78,9 @@ require([
     $("#canto-video-modal")
   );
 
-  var canto_video_callback = function (id, assetList) {
+  var canto_video_callback = function (id, assetList, auth) {
+    cantoVideoAuth = auth || {};
+    var proxyUrl = cantoConfig.previewProxyUrl || "";
     var type_design = '<div class="main-part canto-imgbox-div"><div class="middle-content">';
     var total_videos = 0;
 
@@ -53,22 +98,22 @@ require([
 
       type_design +=
         '<h3 class="canto-asset-title">' +
-        $("<div>").text(asset.name || asset.id).html() +
+        escapeHtml(asset.name || asset.id) +
         " <span>(" +
-        asset.id +
+        escapeHtml(asset.id) +
         ")</span> <em>VIDEO</em></h3>" +
         '<div class="main-one image-boxs">' +
         '<div class="m-box">' +
-        '<div class="m-img"><img src="' +
-        preview_url +
-        '"></div>' +
+        '<div class="m-img"><img data-preview-url="' +
+        escapeHtml(preview_url) +
+        '" alt="" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'m-img--empty\');"></div>' +
         '<div class="m-content">' +
         '<input type="radio" name="canto_video" class="image_types" id="' +
-        input_id +
+        escapeHtml(input_id) +
         '" data-url="' +
-        video_url +
+        escapeHtml(video_url) +
         '" data-thumb="' +
-        preview_url +
+        escapeHtml(preview_url) +
         '"' +
         (total_videos == 1 ? " checked" : "") +
         ">" +
@@ -88,6 +133,18 @@ require([
       return;
     }
     $("#canto-video-container").html(type_design);
+    // Canto /direct/ preview URLs are hot-link protected, so they never load in a
+    // bare <img>. Route the poster preview through the server-side proxy (same as
+    // the image picker) so the admin actually sees the video thumbnail.
+    $("#canto-video-container .m-img img[data-preview-url]").each(function () {
+      var img = this, p = img.getAttribute("data-preview-url");
+      if (p && proxyUrl) {
+        img.src = proxyUrl + (proxyUrl.indexOf("?") > -1 ? "&" : "?") + "url=" + encodeURIComponent(p);
+      } else {
+        img.style.display = "none";
+        img.parentNode.classList.add("m-img--empty");
+      }
+    });
     $("#canto-video-modal").modal("openModal");
   };
 

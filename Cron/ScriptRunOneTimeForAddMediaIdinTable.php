@@ -14,6 +14,15 @@ use DamConsultants\Cmcpro\Model\ResourceModel\Collection\CantoMediaTableCollecti
 class ScriptRunOneTimeForAddMediaIdinTable
 {
     /**
+     * Flag set once the one-time backfill has completed
+     */
+    private const BACKFILL_DONE_FLAG = 'cmcpro_media_id_backfill_done';
+
+    /**
+     * @var \Magento\Framework\FlagManager
+     */
+    protected $flagManager;
+    /**
      * @var \Psr\Log\LoggerInterface
      */
     protected $logger;
@@ -85,6 +94,7 @@ class ScriptRunOneTimeForAddMediaIdinTable
      * @param MetaPropertyCollectionFactory $metaPropertyCollectionFactory
      * @param \Magento\Framework\App\Config\Storage\WriterInterface $configWriter
      * @param \Magento\Framework\App\ResourceConnection $resouce
+     * @param \Magento\Framework\FlagManager $flagManager
      */
     public function __construct(
         LoggerInterface $logger,
@@ -100,8 +110,10 @@ class ScriptRunOneTimeForAddMediaIdinTable
         Action $action,
         MetaPropertyCollectionFactory $metaPropertyCollectionFactory,
         \Magento\Framework\App\Config\Storage\WriterInterface $configWriter,
-        \Magento\Framework\App\ResourceConnection $resouce
+        \Magento\Framework\App\ResourceConnection $resouce,
+        \Magento\Framework\FlagManager $flagManager
     ) {
+        $this->flagManager = $flagManager;
         $this->logger = $logger;
         $this->_productRepository = $productRepository;
         $this->collectionFactory = $collectionFactory;
@@ -124,11 +136,14 @@ class ScriptRunOneTimeForAddMediaIdinTable
      */
     public function execute()
     {
+        if ($this->flagManager->getFlagData(self::BACKFILL_DONE_FLAG)) {
+            return;
+        }
         try {
             $storeId = $this->storeManagerInterface->getStore()->getId();
             $product_collection = $this->collectionFactory->create();
             $product_collection->getSelect()->limit(500);
-            $product_collection->addAttributeToSelect('*')
+            $product_collection->addAttributeToSelect(['canto_multi_img', 'canto_delete_cron'])
             ->addAttributeToFilter(
                 [
                     ['attribute' => 'canto_multi_img', 'notnull' => true]
@@ -144,11 +159,28 @@ class ScriptRunOneTimeForAddMediaIdinTable
             foreach ($product_collection->getData() as $product) {
                 $productSku_array[] = $product['sku'];
             }
+            if (count($productSku_array) == 0) {
+                // Nothing left to backfill: mark the one-time script as done
+                $this->flagManager->saveFlag(self::BACKFILL_DONE_FLAG, 1);
+                return;
+            }
             foreach ($productSku_array as $sku) {
                 $_product = $this->_productRepository->get($sku);
                 $product_ids = $_product->getId();
                 $image_value = $_product->getCantoMultiImg();
                 $item_old_value = json_decode($image_value, true);
+                if (!is_array($item_old_value)) {
+                    // Invalid JSON: mark the row processed so it is not retried every run
+                    $this->logger->warning(
+                        'Cmcpro media id backfill: invalid canto_multi_img JSON for SKU ' . $sku . ', skipping.'
+                    );
+                    $this->action->updateAttributes(
+                        [$product_ids],
+                        ['canto_delete_cron' => 1],
+                        $storeId
+                    );
+                    continue;
+                }
                 $model = $this->cantoMediaTable->create();
                 foreach ($item_old_value as $value) {
                     $m_id = trim($value['canto_md_id']);
@@ -173,6 +205,12 @@ class ScriptRunOneTimeForAddMediaIdinTable
                     $updated_values,
                     $storeId
                 );
+                // Release per-product memory: ProductRepository caches every loaded
+                // product, which grows unbounded across the 500-row backfill batch.
+                if (method_exists($this->_productRepository, 'cleanCache')) {
+                    $this->_productRepository->cleanCache();
+                }
+                gc_collect_cycles();
             }
         } catch (\Exception $e) {
             $this->logger->info($e->getMessage());

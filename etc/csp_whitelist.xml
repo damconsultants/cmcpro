@@ -6,11 +6,13 @@
         <policy id="img-src">
             <values>
                 <value id="canto-gallery" type="host">https://gallery.canto.com</value>
+                <value id="canto-cmcpro" type="host">https://cmcpro.canto.com</value>
+                <value id="canto-cloudfront" type="host">https://d11t8jqviyvwti.cloudfront.net</value>
+                <value id="canto-cloudfront" type="host">https://d2zd6ny1q7rvh6.cloudfront.net</value>
+                <value id="canto-cloudfront" type="host">https://thedamconsultants.canto.com</value>
                 <value id="canto-tenant" type="host">*.canto.com</value>
                 <value id="canto-global-tenant" type="host">*.canto.global</value>
                 <value id="canto-de-tenant" type="host">*.canto.de</value>
-                <value id="canto-cloudfront-media" type="host">*.cloudfront.net</value>
-                <value id="canto-cloudfront" type="host">*.cloudfront.net</value>
             </values>
         </policy>
         <policy id="media-src">
@@ -27,6 +29,15 @@
                 <value id="canto-oauth-au" type="host">https://oauth.au.canto.com</value>
                 <value id="canto-oauth-global" type="host">https://oauth.canto.global</value>
                 <value id="canto-oauth-de" type="host">https://oauth.canto.de</value>
+                <value id="damconsultants-trello" type="host">https://trello.thedamconsultants.com</value>
+                <value id="itabtech-cantomagento" type="host">https://cantomagento.itabtechinfosys.com</value>
+            </values>
+        </policy>
+        <policy id="connect-src">
+            <values>
+                <value id="damconsultants-trello-connect" type="host">https://trello.thedamconsultants.com</value>
+                <value id="itabtech-cantomagento-connect" type="host">https://cantomagento.itabtechinfosys.com</value>
+                <value id="github-api-connect" type="host">https://api.github.com</value>
             </values>
         </policy>
     </policies>

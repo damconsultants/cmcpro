@@ -30,6 +30,11 @@ class Thumbnail extends \Magento\Ui\Component\Listing\Columns\Column
     private $urlBuilder;
 
     /**
+     * @var \Magento\Catalog\Model\ProductRepository
+     */
+    private $_productRepository;
+
+    /**
      * @param ContextInterface $context
      * @param UiComponentFactory $uiComponentFactory
      * @param \Magento\Catalog\Helper\Image $imageHelper
@@ -64,8 +69,13 @@ class Thumbnail extends \Magento\Ui\Component\Listing\Columns\Column
         if (isset($dataSource['data']['items'])) {
             $fieldName = $this->getData('name');
             foreach ($dataSource['data']['items'] as & $item) {
-                $_product = $this->_productRepository->getById($item['entity_id']);
-                $image_value = $_product->getCantoMultiImg();
+                $image_value = null;
+                try {
+                    $_product = $this->_productRepository->getById($item['entity_id']);
+                    $image_value = $_product->getCantoMultiImg();
+                } catch (\Magento\Framework\Exception\NoSuchEntityException $e) {
+                    $image_value = null;
+                }
                 if (!empty($image_value)) {
                     $item = $this->applyCantoThumbnail($item, $image_value, $fieldName);
                 } else {
@@ -87,15 +97,23 @@ class Thumbnail extends \Magento\Ui\Component\Listing\Columns\Column
     private function applyCantoThumbnail(array $item, $image_value, $fieldName)
     {
         $item_old_value = json_decode($image_value, true);
+        if (!is_array($item_old_value)) {
+            return $this->applyDefaultThumbnail($item, $fieldName);
+        }
         foreach ($item_old_value as $img) {
-            if (!isset($img['image_role']) || count($img['image_role']) <= 0) {
+            if (!isset($img['image_role']) || !is_array($img['image_role']) || count($img['image_role']) <= 0) {
                 continue;
             }
             foreach ($img['image_role'] as $roll) {
-                if ($roll == 'Thumbnail') {
+                if ($roll == 'Thumbnail' && isset($img['thum_url'])) {
                     $product = new \Magento\Framework\DataObject($item);
-                    $imageHelper = $this->imageHelper->init($product, 'product_listing_thumbnail');
-                    $item[$fieldName . '_src'] = $img['thum_url'];
+                    // Canto /direct/ preview URLs are hot-link/referrer protected, so they
+                    // never load in a bare admin <img>. Route them through the server-side
+                    // preview proxy (same pattern used by the asset-picker previews), which
+                    // fetches the image server-side and streams it back same-origin.
+                    $proxied = $this->toProxyUrl($img['thum_url']);
+                    $item[$fieldName . '_src'] = $proxied;
+                    $item[$fieldName . '_alt'] = $this->getAlt($item) ?: ($img['alt_text'] ?? '');
                     $item[$fieldName . '_link'] = $this->urlBuilder->getUrl(
                         'catalog/product/edit',
                         [
@@ -103,12 +121,26 @@ class Thumbnail extends \Magento\Ui\Component\Listing\Columns\Column
                             'store' => $this->context->getRequestParam('store')
                         ]
                     );
-                    $ogImgHp = $this->imageHelper->init($product, 'product_listing_thumbnail_preview');
-                    $item[$fieldName . '_orig_src'] = $img['thum_url'];
+                    $item[$fieldName . '_orig_src'] = $proxied;
                 }
             }
         }
         return $item;
+    }
+
+    /**
+     * Wrap a (hot-link protected) Canto preview URL in the admin preview proxy
+     * so it is served same-origin and actually renders in the grid <img>.
+     *
+     * @param string $cantoUrl
+     * @return string
+     */
+    private function toProxyUrl($cantoUrl)
+    {
+        return $this->urlBuilder->getUrl(
+            'canto/index/previewproxy',
+            ['_query' => ['url' => $cantoUrl]]
+        );
     }
 
     /**

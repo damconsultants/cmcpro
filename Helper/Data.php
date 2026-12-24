@@ -319,7 +319,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'check-license');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -356,7 +357,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'magento-derivatives');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -386,7 +388,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'canto-get-license-key');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -422,7 +425,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'change-metadata-magento');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -458,7 +462,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'change-metadata-magento-doc');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -494,7 +499,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'change-metadata-magento-video');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -530,7 +536,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'change-metadata-magento-cms-page');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -560,7 +567,8 @@ class Data extends AbstractHelper
         $fields = json_encode($fields);
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'get_canto_meta_properites');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -592,11 +600,13 @@ class Data extends AbstractHelper
             'property_id' => $property_id,
             'canto_metaproperty_collection' => $collection_data_value
         ];
+
         $jsonData = '{}';
         $fields = json_encode($fields);
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'get-assets-detail');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -608,6 +618,7 @@ class Data extends AbstractHelper
         $this->_curl->post(self::API_CALLED . 'get-assets-detail', $jsonData);
 
         $response = $this->_curl->getBody();
+        //echo "<pre>"; print_r($response); exit;
         return $response;
     }
     /**
@@ -633,7 +644,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'sku-data-remove-for-magento');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -670,7 +682,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'added-compactview-sku-from-canto');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -708,7 +721,8 @@ class Data extends AbstractHelper
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'update-cantoImageRole-and-altText');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -742,7 +756,8 @@ class Data extends AbstractHelper
         $fields = json_encode($fields);
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'sync-assets-details');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -777,7 +792,8 @@ class Data extends AbstractHelper
         $fields = json_encode($fields);
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'sync-popup-assets-details');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -813,7 +829,8 @@ class Data extends AbstractHelper
         $fields = json_encode($fields);
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'remove-sku-role-from-dam');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);
@@ -847,7 +864,8 @@ class Data extends AbstractHelper
         $fields = json_encode($fields);
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'remove-assets-deleted-data-from-dam');
         $this->_curl->setOption(CURLOPT_RETURNTRANSFER, true);
-        $this->_curl->setOption(CURLOPT_TIMEOUT, 0);
+        $this->_curl->setOption(CURLOPT_TIMEOUT, 30);
+        $this->_curl->setOption(CURLOPT_CONNECTTIMEOUT, 10);
         $this->_curl->setOption(CURLOPT_ENCODING, '');
         $this->_curl->setOption(CURLOPT_MAXREDIRS, 10);
         $this->_curl->setOption(CURLOPT_FOLLOWLOCATION, true);

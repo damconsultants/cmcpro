@@ -36,9 +36,8 @@
 <div id="popup-modal-content" style="display:none;">
     <div id="compactViewContainer_content"></div>
 </div>
-<input type="hidden" id="ajax_baseurl" value="<?= $escaper->escapeUrl($block->getBaseUrl() . 'canto/index'); ?>">
 <input type="hidden" id="ajax_addtofolder" value="<?= $escaper->escapeUrl(
-    $block->getBaseUrl().'canto/cantoindex'
+    $block->getUrl('canto/cantoindex/index')
 );?>" >
 <input type="hidden" id="form_keys" value="<?= $escaper->escapeHtml($block->getFormKey()); ?>">
 
@@ -51,6 +50,12 @@ require([
 ], function ($, modal) {
 
     var cantoConfig = window.cantoUcConfig || {};
+
+    var escapeHtml = function (value) {
+        return $('<div>').text(value == null ? '' : String(value)).html().replace(/"/g, '&quot;');
+    };
+
+    var cantoAuth = {};
 
     modal({
         type: "popup",
@@ -77,7 +82,8 @@ require([
         }]
     }, $("#popup-modal-content"));
 
-    var canto_import_callback = function (id, assetList) {
+    var canto_import_callback = function (id, assetList, auth) {
+        cantoAuth = auth || {};
         var type_design = '<div class="main-part canto-imgbox-div"><div class="middle-content">';
 
         $.each(assetList || [], function (index, asset) {
@@ -103,18 +109,18 @@ require([
                 size: width + "x" + height
             }];
 
-            type_design += '<h3 class="canto-asset-title">' + $("<div>").text(file_name).html() +
-                ' <span>(' + asset.id + ')</span> <em>IMAGE</em></h3>' +
+            type_design += '<h3 class="canto-asset-title">' + escapeHtml(file_name) +
+                ' <span>(' + escapeHtml(asset.id) + ')</span> <em>IMAGE</em></h3>' +
                 '<div class="main-one image-boxs">';
             $.each(asset_types, function (k, asset_type) {
                 var input_id = 'canto_import_' + asset.id + '_' + k;
                 type_design += '<div class="m-box">' +
-                    '<div class="m-img"><img src="' + preview_url + '"></div>' +
+                    '<div class="m-img"><img src="' + escapeHtml(preview_url) + '"></div>' +
                     '<div class="m-content">' +
-                    '<input type="checkbox" class="image_types" id="' + input_id + '"' +
-                    ' data-url="' + asset_type.url + '">' +
-                    '<label for="' + input_id + '">' + asset_type.name +
-                    (width > 0 ? ' ( Size: ' + asset_type.size + ')' : '') +
+                    '<input type="checkbox" class="image_types" id="' + escapeHtml(input_id) + '"' +
+                    ' data-url="' + escapeHtml(asset_type.url) + '">' +
+                    '<label for="' + escapeHtml(input_id) + '">' + escapeHtml(asset_type.name) +
+                    (width > 0 ? ' ( Size: ' + escapeHtml(asset_type.size) + ')' : '') +
                     '</label>' +
                     '</div>' +
                     '</div>';
@@ -163,11 +169,15 @@ require([
                 data: {
                     img_data: img_data,
                     form_key: form_keys,
-                    dir_path: dir_path
+                    dir_path: dir_path,
+                    canto_token: cantoAuth.accessToken || '',
+                    canto_token_type: cantoAuth.tokenType || ''
                 },
 
                 dataType: "json",
 
+            }).fail(function (xhr) {
+                alert("Import request failed (" + xhr.status + "). Please reload the page and try again.");
             }).done(function (data) {
 
                 var res = data;

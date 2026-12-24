@@ -41,7 +41,7 @@ class Editor extends \Magento\Framework\Data\Form\Element\Editor
      * @param Escaper $escaper
      * @param StoreManagerInterface $storeManager
      * @param \Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig
-     * @param \Magento\Framework\Serialize\Serializer\Json|null $serializer
+     * @param \Magento\Framework\Serialize\Serializer\Json $serializer
      * @param array $data
      * @throws \RuntimeException
      */
@@ -51,7 +51,7 @@ class Editor extends \Magento\Framework\Data\Form\Element\Editor
         Escaper $escaper,
         StoreManagerInterface $storeManager,
         \Magento\Framework\App\Config\ScopeConfigInterface $scopeConfig,
-        ?\Magento\Framework\Serialize\Serializer\Json $serializer = null,
+        \Magento\Framework\Serialize\Serializer\Json $serializer,
         $data = []
     ) {
         parent::__construct($factoryElement, $factoryCollection, $escaper, $data);
@@ -63,9 +63,7 @@ class Editor extends \Magento\Framework\Data\Form\Element\Editor
             $this->setType('textarea');
             $this->setExtType('textarea');
         }
-        $this->serializer = $serializer ?:
-            \Magento\Framework\App\ObjectManager::getInstance()
-            ->get(\Magento\Framework\Serialize\Serializer\Json::class);
+        $this->serializer = $serializer;
         $this->storeManager = $storeManager;
         $this->scopeConfig = $scopeConfig;
     }

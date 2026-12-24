@@ -7,6 +7,11 @@ use Magento\Backend\App\Action\Context;
 class DeleteCronSyncData extends Action
 {
     /**
+     * Authorization resource
+     */
+    public const ADMIN_RESOURCE = 'DamConsultants_Cmcpro::delete';
+
+    /**
      * @var $CantoConfigSyncDataFactory
      */
     public $cantoSycDataFactory;
@@ -39,12 +44,5 @@ class DeleteCronSyncData extends Action
             $this->messageManager->addErrorMessage($e->getMessage());
         }
         return $resultRedirect->setPath('canto/index/grid');
-    }
-    /**
-     * Is Allowed
-     */
-    public function _isAllowed()
-    {
-        return $this->_authorization->isAllowed('DamConsultants_Cmcpro::delete');
     }
 }

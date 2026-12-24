@@ -4,7 +4,6 @@ namespace DamConsultants\Cmcpro\Model;
 
 use Magento\Checkout\Model\Cart\ImageProvider as CoreImageProvider;
 use Magento\Checkout\CustomerData\DefaultItem;
-use Magento\Framework\App\ObjectManager;
 use Magento\Quote\Api\CartItemRepositoryInterface;
 use Magento\Checkout\CustomerData\ItemPoolInterface;
 use Magento\Catalog\Helper\Image;
@@ -44,24 +43,24 @@ class ImageProvider extends CoreImageProvider
      * @param CartItemRepositoryInterface $itemRepository
      * @param ItemPoolInterface $itemPool
      * @param ProductRepositoryInterface $productRepository
-     * @param DefaultItem|null $customerDataItem
-     * @param Image|null $imageHelper
-     * @param ItemResolverInterface|null $itemResolver
+     * @param DefaultItem $customerDataItem
+     * @param Image $imageHelper
+     * @param ItemResolverInterface $itemResolver
      */
     public function __construct(
         CartItemRepositoryInterface $itemRepository,
         ItemPoolInterface $itemPool,
         ProductRepositoryInterface $productRepository,
-        ?DefaultItem $customerDataItem = null,
-        ?Image $imageHelper = null,
-        ?ItemResolverInterface $itemResolver = null
+        DefaultItem $customerDataItem,
+        Image $imageHelper,
+        ItemResolverInterface $itemResolver
     ) {
         $this->itemRepository = $itemRepository;
         $this->itemPool = $itemPool;
         $this->productRepository = $productRepository;
-        $this->customerDataItem = $customerDataItem ?: ObjectManager::getInstance()->get(DefaultItem::class);
-        $this->imageHelper = $imageHelper ?: ObjectManager::getInstance()->get(Image::class);
-        $this->itemResolver = $itemResolver ?: ObjectManager::getInstance()->get(ItemResolverInterface::class);
+        $this->customerDataItem = $customerDataItem;
+        $this->imageHelper = $imageHelper;
+        $this->itemResolver = $itemResolver;
     }
 
     /**

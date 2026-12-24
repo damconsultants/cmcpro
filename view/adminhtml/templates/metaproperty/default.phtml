@@ -2,97 +2,216 @@
 $block_get_data = $block->getMetaData();
 $get_metaData = $block_get_data['metadata'];
 $default_sku_value = isset($block_get_data['sku_selected']) ? $block_get_data['sku_selected'] : '0';
+$default_image_role_value = isset($block_get_data['image_role_selected'])
+    ? $block_get_data['image_role_selected']
+    : '0';
 $default_image_alt_text = isset($block_get_data['image_alt_text']) ? $block_get_data['image_alt_text'] : '0';
+$default_asset_type = isset($block_get_data['asset_type_selected']) ? $block_get_data['asset_type_selected'] : '0';
+$default_sync_flag = isset($block_get_data['sync_flag_selected']) ? $block_get_data['sync_flag_selected'] : '0';
 $url = $block->getMainUrl();
-$syncMetaUrl = $escaper->escapeUrl($block->getSynmetaProperty());
+$syncMetaUrl = $block->getSynmetaProperty();
 
 $sku_properites = "";
+$image_role_properites = "";
 $alt_properites = "";
+$asset_type_properites = "";
+$sync_flag_properites = "";
 if (count($get_metaData) > 0) {
     foreach ($get_metaData as $newKey => $newValue) {
         $sku_checked = "";
+        $image_role_checked = "";
         $alt_checked = "";
         if ($default_sku_value == $newKey) {
             $sku_checked = "selected";
+        } elseif ($default_image_role_value == $newKey) {
+            $image_role_checked = "selected";
         } elseif ($default_image_alt_text == $newKey) {
             $alt_checked = "selected";
         }
-        $sku_properites .= '<option value="' . $newKey . '" ' . $sku_checked . ' >' .
+        $asset_type_checked = ($default_asset_type == $newKey) ? "selected" : "";
+        $sync_flag_checked = ($default_sync_flag == $newKey) ? "selected" : "";
+        $sku_properites .= '<option value="' . $escaper->escapeHtmlAttr($newKey) . '" ' . $sku_checked . ' >' .
                         $escaper->escapeHtml($newValue) .
                         '</option>';
-        $alt_properites .= '<option value="' . $newKey . '" ' . $alt_checked . ' >' .
-                            $newValue .
+        $image_role_properites .= '<option value="' . $escaper->escapeHtmlAttr($newKey) . '" '
+                        . $image_role_checked . ' >' .
+                        $escaper->escapeHtml($newValue) .
+                        '</option>';
+        $alt_properites .= '<option value="' . $escaper->escapeHtmlAttr($newKey) . '" ' . $alt_checked . ' >' .
+                            $escaper->escapeHtml($newValue) .
+                            '</option>';
+        $asset_type_properites .= '<option value="' . $escaper->escapeHtmlAttr($newKey) . '" '
+                            . $asset_type_checked . ' >' .
+                            $escaper->escapeHtml($newValue) .
+                            '</option>';
+        $sync_flag_properites .= '<option value="' . $escaper->escapeHtmlAttr($newKey) . '" '
+                            . $sync_flag_checked . ' >' .
+                            $escaper->escapeHtml($newValue) .
                             '</option>';
     }
 }
 ?>
-<button type="submit" class="action- scalable primary syncMetaProperties" 
-        name="submit" id="btn_submit sync-metaproperties" 
-        style="margin-top: 30px; border-radius: 4px; width: 247px;  margin-left: auto; display: block;">
-    <span>
-        <?= $escaper->escapeHtml('Sync Metaproperties');?>
-    </span>
-</button>
-<form name="metaproperty" action="<?= $escaper->escapeUrl($block->getSubmitUrl()); ?>" method="post"
-    enctype="multipart/form-data">
-    <?= $block->getBlockHtml('formkey');
-    ?>
-    <div class="main_container dear-stock-sec">
-        <div class="main_header_master admin__data-grid-wrap">
-            <div class="main_container_masterdata admin__data-grid-wrap product-imp-sec">
+<style>
+    .cmp-wrap { max-width: 1000px; margin: 20px 0; }
+    .cmp-card { background:#fff; border:1px solid #e3e3e3; border-radius:8px;
+        box-shadow:0 1px 4px rgba(0,0,0,.06); overflow:hidden; }
+    .cmp-card__head { display:flex; align-items:center; justify-content:space-between; gap:20px;
+        padding:20px 26px; border-bottom:1px solid #ededed; background:#fbfbfb; }
+    .cmp-card__head .cmp-head-txt h3 { margin:0; font-size:17px; font-weight:600; color:#41362f; }
+    .cmp-card__head .cmp-head-txt p { margin:5px 0 0; font-size:13px; color:#8a8a8a; line-height:1.4; }
+    .cmp-btn { display:inline-flex; align-items:center; gap:8px; border:0; border-radius:4px;
+        padding:11px 22px; font-size:14px; font-weight:600; line-height:1; cursor:pointer;
+        transition:background .15s ease; white-space:nowrap; }
+    .cmp-btn span { color:inherit; }
+    .cmp-btn--primary { background:#eb5202; color:#fff; }
+    .cmp-btn--primary:hover { background:#d44a00; }
+    .cmp-btn--ghost { background:#514943; color:#fff; }
+    .cmp-btn--ghost:hover { background:#3b322d; }
+    .cmp-rows { padding:6px 26px; }
+    .cmp-row { display:flex; gap:18px; align-items:flex-start; padding:24px 0; border-bottom:1px solid #f1f1f1; }
+    .cmp-row:last-child { border-bottom:0; }
+    .cmp-row__num { flex:0 0 34px; width:34px; height:34px; border-radius:50%;
+        background:#fdeee4; color:#eb5202; font-weight:700; font-size:15px;
+        display:flex; align-items:center; justify-content:center; margin-top:2px; }
+    .cmp-row__body { flex:1 1 auto; min-width:0; }
+    .cmp-row__title { font-size:15px; font-weight:600; color:#41362f; margin:0 0 3px; }
+    .cmp-row__desc { font-size:12.5px; color:#8a8a8a; margin:0 0 14px; line-height:1.45; }
+    .cmp-flabel { display:block; font-size:11px; font-weight:700; color:#777;
+        letter-spacing:.4px; text-transform:uppercase; margin-bottom:7px; }
+    .cmp-card .cmp-select { width:340px; max-width:100%; padding:9px 12px; font-size:14px;
+        border:1px solid #adadad; border-radius:4px; background:#fff; color:#333; height:auto; }
+    .cmp-card .cmp-select:focus { border-color:#eb5202; outline:0; box-shadow:0 0 0 2px rgba(235,82,2,.18); }
+    .cmp-card__foot { padding:18px 26px; border-top:1px solid #ededed; background:#fbfbfb; text-align:right; }
+    @media (max-width:640px){
+        .cmp-card__head { flex-direction:column; align-items:stretch; }
+        .cmp-card .cmp-select { width:100%; }
+        .cmp-row { gap:12px; }
+    }
+</style>
+
+<div class="cmp-wrap">
+    <div class="cmp-card">
+
+        <div class="cmp-card__head">
+            <div class="cmp-head-txt">
+                <h3><?= $escaper->escapeHtml('Asset → Magento field mapping'); ?></h3>
+                <p><?= $escaper->escapeHtml(
+                    'Pull the latest metaproperties from Cmcpro, then map each one to the Magento field it drives.'
+                ); ?></p>
+            </div>
+            <button type="button" class="cmp-btn cmp-btn--ghost syncMetaProperties" id="sync_metaproperties">
+                <span><?= $escaper->escapeHtml('Sync Metaproperties'); ?></span>
+            </button>
+        </div>
+
+        <form name="metaproperty" action="<?= $escaper->escapeUrl($block->getSubmitUrl()); ?>" method="post"
+            enctype="multipart/form-data">
+            <?= $block->getBlockHtml('formkey'); ?>
+
+            <div class="cmp-rows">
+
                 <!-- SKU -->
-                <div style="margin-bottom: 20px;">
-                    <label><strong>The Meta Property Configuration For the SKU:-</strong></label>
-                    <div style="margin-top: 10px;">
+                <div class="cmp-row">
+                    <div class="cmp-row__num">1</div>
+                    <div class="cmp-row__body">
+                        <div class="cmp-row__title"><?= $escaper->escapeHtml('SKU'); ?></div>
+                        <div class="cmp-row__desc"><?= $escaper->escapeHtml(
+                            'Metaproperty holding the product number(s) used to match an asset to a product.'
+                        ); ?></div>
                         <input type="hidden" name="system_slug[]" value="sku">
-                        <label><strong>Property List:-</strong></label>
-                        <br><br>
-                        <select class="selectbox_item" id="canto_property" name="select_meta_tag[]">
-                            <option value="0">Select The option</option>
+                        <label class="cmp-flabel" for="canto_property"><?= $escaper->escapeHtml('Property List'); ?></label>
+                        <select class="selectbox_item cmp-select" id="canto_property" name="select_meta_tag[]">
+                            <option value="0"><?= $escaper->escapeHtml('Select The option'); ?></option>
                             <?= /* @noEscape */ $sku_properites; ?>
                         </select>
                     </div>
                 </div>
 
-                <hr>
+                <!-- IMAGE ROLE -->
+                <div class="cmp-row">
+                    <div class="cmp-row__num">2</div>
+                    <div class="cmp-row__body">
+                        <div class="cmp-row__title"><?= $escaper->escapeHtml('Image Role'); ?></div>
+                        <div class="cmp-row__desc"><?= $escaper->escapeHtml(
+                            'Metaproperty that decides the Magento image role (base, small, thumbnail, swatch).'
+                        ); ?></div>
+                        <input type="hidden" name="system_slug[]" value="image_role">
+                        <label class="cmp-flabel" for="canto_property_image_role"><?= $escaper->escapeHtml('Property List'); ?></label>
+                        <select class="selectbox_item cmp-select" id="canto_property_image_role" name="select_meta_tag[]">
+                            <option value="0"><?= $escaper->escapeHtml('Select The option'); ?></option>
+                            <?= /* @noEscape */ $image_role_properites; ?>
+                        </select>
+                    </div>
+                </div>
 
                 <!-- ALT TEXT -->
-                <div style="margin-bottom: 20px;">
-                    <label><strong>The Meta Property Configuration For the Alt Text :-</strong></label>
-                    <div style="margin-top: 10px;">
+                <div class="cmp-row">
+                    <div class="cmp-row__num">3</div>
+                    <div class="cmp-row__body">
+                        <div class="cmp-row__title"><?= $escaper->escapeHtml('Alt Text'); ?></div>
+                        <div class="cmp-row__desc"><?= $escaper->escapeHtml(
+                            'Metaproperty used to fill the image alt text on the imported asset.'
+                        ); ?></div>
                         <input type="hidden" name="system_slug[]" value="alt_text">
-                        <label><strong>Property List:-</strong></label>
-                        <br><br>
-                        <select class="selectbox_item" id="canto_property_alt_tax" name="select_meta_tag[]">
-                            <option value="0">Select The option</option>
+                        <label class="cmp-flabel" for="canto_property_alt_tax"><?= $escaper->escapeHtml('Property List'); ?></label>
+                        <select class="selectbox_item cmp-select" id="canto_property_alt_tax" name="select_meta_tag[]">
+                            <option value="0"><?= $escaper->escapeHtml('Select The option'); ?></option>
                             <?= /* @noEscape */ $alt_properites; ?>
                         </select>
                     </div>
                 </div>
 
-                <!-- SAVE BUTTON -->
-                <div style="text-align: right; margin-top: 30px;">
-                    <button type="submit"
-                            class="action- scalable primary"
-                            name="submit"
-                            id="btn_submit"
-                            style="border-radius: 4px; width: 247px;">
-                        <span>
-                            <?= $escaper->escapeHtml('Save Metaproperties'); ?>
-                        </span>
-                    </button>
+                <!-- ASSET TYPE -->
+                <div class="cmp-row">
+                    <div class="cmp-row__num">4</div>
+                    <div class="cmp-row__body">
+                        <div class="cmp-row__title"><?= $escaper->escapeHtml('Asset Type'); ?></div>
+                        <div class="cmp-row__desc"><?= $escaper->escapeHtml(
+                            'Metaproperty holding the asset/document type; its value is used in the document file name.'
+                        ); ?></div>
+                        <input type="hidden" name="system_slug[]" value="asset_type">
+                        <label class="cmp-flabel" for="canto_property_asset_type"><?= $escaper->escapeHtml('Property List'); ?></label>
+                        <select class="selectbox_item cmp-select" id="canto_property_asset_type" name="select_meta_tag[]">
+                            <option value="0"><?= $escaper->escapeHtml('Select The option'); ?></option>
+                            <?= /* @noEscape */ $asset_type_properites; ?>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="cmp-row">
+                    <div class="cmp-row__num">5</div>
+                    <div class="cmp-row__body">
+                        <div class="cmp-row__title"><?= $escaper->escapeHtml('Sync to Product Record'); ?></div>
+                        <div class="cmp-row__desc"><?= $escaper->escapeHtml(
+                            'Metaproperty (Yes/No) controlling whether an asset syncs to the product. '
+                            . 'When set, only assets marked "Yes" are synced; No/unset assets are skipped.'
+                        ); ?></div>
+                        <input type="hidden" name="system_slug[]" value="sync_flag">
+                        <label class="cmp-flabel" for="canto_property_sync_flag"><?= $escaper->escapeHtml('Property List'); ?></label>
+                        <select class="selectbox_item cmp-select" id="canto_property_sync_flag" name="select_meta_tag[]">
+                            <option value="0"><?= $escaper->escapeHtml('Select The option'); ?></option>
+                            <?= /* @noEscape */ $sync_flag_properites; ?>
+                        </select>
+                    </div>
                 </div>
 
             </div>
-        </div>
+
+            <div class="cmp-card__foot">
+                <button type="submit" class="cmp-btn cmp-btn--primary" name="submit" id="btn_submit">
+                    <span><?= $escaper->escapeHtml('Save Metaproperties'); ?></span>
+                </button>
+            </div>
+        </form>
+
     </div>
-</form>
+</div>
 <script>
     require(["jquery"],function($) {
         $(document).ready(function() {
             $('.syncMetaProperties').click(function () {
                 var formKey = FORM_KEY;
-                var customurl = '<?= $escaper->escapeHtml($syncMetaUrl); ?>';
+                var customurl = '<?= $escaper->escapeJs($syncMetaUrl); ?>';
                     $.ajax({
                         url: customurl,
                         type: 'POST',
