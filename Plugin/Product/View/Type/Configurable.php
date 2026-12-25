@@ -5,6 +5,7 @@ namespace DamConsultants\Cmcpro\Plugin\Product\View\Type;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Catalog\Helper\Product as ProductHelper;
 use Magento\ConfigurableProduct\Block\Product\View\Type\Configurable as ConfigurableBlock;
+use DamConsultants\Cmcpro\Model\AssetCache;
 
 class Configurable
 {
@@ -24,6 +25,10 @@ class Configurable
      * @var \DamConsultants\Cmcpro\Helper\Data
      */
     protected $cantohelper;
+    /**
+     * @var AssetCache
+     */
+    protected $assetCache;
 
     /**
      * Constructor
@@ -32,17 +37,20 @@ class Configurable
      * @param ProductHelper $productHelper
      * @param \Magento\ConfigurableProduct\Helper\Data $helper
      * @param \DamConsultants\Cmcpro\Helper\Data $cantohelper
+     * @param AssetCache $assetCache
      */
     public function __construct(
         Json $serializer,
         ProductHelper $productHelper,
         \Magento\ConfigurableProduct\Helper\Data $helper,
-        \DamConsultants\Cmcpro\Helper\Data $cantohelper
+        \DamConsultants\Cmcpro\Helper\Data $cantohelper,
+        AssetCache $assetCache
     ) {
         $this->serializer = $serializer;
         $this->helper = $helper;
         $this->productHelper = $productHelper;
         $this->cantohelper = $cantohelper;
+        $this->assetCache = $assetCache;
     }
 
     /**
@@ -185,16 +193,33 @@ class Configurable
     private function buildCantoImageItem($cantoImage, $key, $role_image)
     {
         $itemType = $cantoImage['item_type'] ?? '';
+        // Canto /direct/ URLs are hot-link protected and fail in a browser <img>, so the
+        // configurable swatch preview showed nothing on option change. Serve locally cached
+        // copies (same as GalleryPlugin) so the variant images actually render.
+        $thumb = isset($cantoImage['thum_url'])
+            ? $this->assetCache->getLocalUrl(trim($cantoImage['thum_url']))
+            : '';
+        if ($itemType == 'VIDEO') {
+            $videoUrl = !empty($cantoImage['item_url'])
+                ? $this->assetCache->getLocalVideoUrl(trim($cantoImage['item_url']))
+                : null;
+            $img = $thumb;
+        } else {
+            $img = isset($cantoImage['item_url'])
+                ? $this->assetCache->getLocalUrl(trim($cantoImage['item_url']))
+                : $thumb;
+            $videoUrl = null;
+        }
         return [
-            'thumb' => $cantoImage['thum_url'] ?? '',
-            'img' => $cantoImage['item_url'] ?? '',
-            'full' => $cantoImage['item_url'] ?? '',
+            'thumb' => $thumb !== '' ? $thumb : $img,
+            'img' => $img,
+            'full' => $img,
             'caption' => $cantoImage['alt_text'] ?? '',
             'position' => $key + 1,
             'isMain' => $role_image,
             'type' => ($itemType == 'IMAGE') ? 'image' : 'video',
-            'videoUrl' => ($itemType == 'VIDEO') ? ($cantoImage['item_url'] ?? null) : null,
-            'src' => ($itemType == 'VIDEO') ? ($cantoImage['item_url'] ?? null) : null,
+            'videoUrl' => $videoUrl,
+            'src' => $videoUrl,
         ];
     }
 

@@ -12,18 +12,25 @@ class Image
      * @var \Magento\Catalog\Api\ProductRepositoryInterface
      */
     protected $productRepository;
+    /**
+     * @var \DamConsultants\Cmcpro\Model\AssetCache
+     */
+    protected $assetCache;
 
     /**
      * Image
      * @param \Magento\Framework\Registry $Registry
      * @param \Magento\Catalog\Api\ProductRepositoryInterface $productRepository
+     * @param \DamConsultants\Cmcpro\Model\AssetCache $assetCache
      */
     public function __construct(
         \Magento\Framework\Registry $Registry,
-        \Magento\Catalog\Api\ProductRepositoryInterface $productRepository
+        \Magento\Catalog\Api\ProductRepositoryInterface $productRepository,
+        \DamConsultants\Cmcpro\Model\AssetCache $assetCache
     ) {
         $this->_registry = $Registry;
         $this->productRepository = $productRepository;
+        $this->assetCache = $assetCache;
     }
 
     /**
@@ -57,7 +64,9 @@ class Image
 
         $thumbnailUrl = $this->findThumbnailUrl($json_value);
         if ($thumbnailUrl !== null) {
-            $data['product_image']['src'] = $thumbnailUrl;
+            // Canto /direct/ URLs are hot-link protected; serve a locally cached copy
+            // so the mini-cart thumbnail actually renders.
+            $data['product_image']['src'] = $this->assetCache->getLocalUrl($thumbnailUrl);
         }
         return $data;
     }

@@ -8,15 +8,22 @@ class Image
      * @var \Magento\Catalog\Api\ProductRepositoryInterface
      */
     protected $productRepository;
+    /**
+     * @var \DamConsultants\Cmcpro\Model\AssetCache
+     */
+    protected $assetCache;
 
     /**
      * Image
      * @param \Magento\Catalog\Api\ProductRepositoryInterface $productRepository
+     * @param \DamConsultants\Cmcpro\Model\AssetCache $assetCache
      */
     public function __construct(
-        \Magento\Catalog\Api\ProductRepositoryInterface $productRepository
+        \Magento\Catalog\Api\ProductRepositoryInterface $productRepository,
+        \DamConsultants\Cmcpro\Model\AssetCache $assetCache
     ) {
         $this->productRepository = $productRepository;
+        $this->assetCache = $assetCache;
     }
 
     /**
@@ -57,7 +64,9 @@ class Image
                     && in_array('Small', (array)$values['image_role'])
                     && isset($values['thum_url'])
                 ) {
-                    $result['items'][$key]['image']['src'] = trim($values['thum_url']);
+                    // Canto /direct/ URLs are hot-link protected; serve a locally cached
+                    // copy so the wishlist thumbnail actually renders.
+                    $result['items'][$key]['image']['src'] = $this->assetCache->getLocalUrl(trim($values['thum_url']));
                     break;
                 }
             }

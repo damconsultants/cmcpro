@@ -36,6 +36,10 @@ class ImageProvider extends CoreImageProvider
      * @var ProductRepositoryInterface
      */
     private $productRepository;
+    /**
+     * @var \DamConsultants\Cmcpro\Model\AssetCache
+     */
+    private $assetCache;
 
     /**
      * Constructor
@@ -46,6 +50,7 @@ class ImageProvider extends CoreImageProvider
      * @param DefaultItem $customerDataItem
      * @param Image $imageHelper
      * @param ItemResolverInterface $itemResolver
+     * @param \DamConsultants\Cmcpro\Model\AssetCache $assetCache
      */
     public function __construct(
         CartItemRepositoryInterface $itemRepository,
@@ -53,7 +58,8 @@ class ImageProvider extends CoreImageProvider
         ProductRepositoryInterface $productRepository,
         DefaultItem $customerDataItem,
         Image $imageHelper,
-        ItemResolverInterface $itemResolver
+        ItemResolverInterface $itemResolver,
+        \DamConsultants\Cmcpro\Model\AssetCache $assetCache
     ) {
         $this->itemRepository = $itemRepository;
         $this->itemPool = $itemPool;
@@ -61,6 +67,7 @@ class ImageProvider extends CoreImageProvider
         $this->customerDataItem = $customerDataItem;
         $this->imageHelper = $imageHelper;
         $this->itemResolver = $itemResolver;
+        $this->assetCache = $assetCache;
     }
 
     /**
@@ -106,7 +113,9 @@ class ImageProvider extends CoreImageProvider
                 foreach ($jsonData as $values) {
                     if (!empty($values['image_role']) && in_array('Thumbnail', $values['image_role'])) {
                         if (!empty($values['thum_url'])) {
-                            $imageUrl = trim($values['thum_url']);
+                            // Canto /direct/ URLs are hot-link protected; serve a locally
+                            // cached copy so the checkout/mini-cart summary thumbnail renders.
+                            $imageUrl = $this->assetCache->getLocalUrl(trim($values['thum_url']));
                             break;
                         }
                     }
