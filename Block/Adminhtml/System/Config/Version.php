@@ -45,7 +45,7 @@ class Version extends Template implements RendererInterface
      */
     public function render(AbstractElement $element)
     {
-        /**$version = 1.0.2 */
+        /**$version = 1.0.3 */
         $version = $this->packageInfo->getVersion('DamConsultants_Cmcpro');
         return '<div><strong>'
             . $this->escaper->escapeHtml(__('Version: %1', $version))

@@ -11,4 +11,4 @@ Magento 2 Cmcpro Extension gives you a great opportunity to upload more “image
     1.4.3. php bin/magento setup:static-content:deploy
     
 2) Using Composer
-      composer require damconsultants/cmcpro:1.0.2
+      composer require damconsultants/cmcpro:1.0.3
