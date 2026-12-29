@@ -383,7 +383,6 @@ class Data extends AbstractHelper
         $fields = [
             'domain_name' => $this->_storeManager->getStore()->getBaseUrl()
         ];
-        $jsonData = '{}';
         $fields = json_encode($fields);
 
         $this->_curl->setOption(CURLOPT_URL, self::API_CALLED . 'canto-get-license-key');
@@ -398,7 +397,7 @@ class Data extends AbstractHelper
 
         $this->_curl->addHeader("Content-Type", "application/json");
 
-        $this->_curl->post(self::API_CALLED . 'canto-get-license-key', $jsonData);
+        $this->_curl->post(self::API_CALLED . 'canto-get-license-key', $fields);
 
         $response = $this->_curl->getBody();
         return $response;

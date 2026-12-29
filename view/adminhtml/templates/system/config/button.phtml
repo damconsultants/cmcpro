@@ -51,12 +51,17 @@
                         form_key: formKey // Include the form key
                     },
                     success: function(result) {
-                        var response = JSON.parse(result);
-                        if (response.status == 1) {
+                        // The controller returns application/json, so jQuery may have
+                        // already parsed it to an object — only JSON.parse a raw string.
+                        var response = (typeof result === 'string') ? JSON.parse(result) : result;
+                        if (response && response.status == 1 && response.data && response.data.license_key) {
                             fieldKey.val(response.data.license_key);
                         } else {
                             $("#popup-mpdal").modal("openModal");
                         }
+                    },
+                    error: function() {
+                        $("#popup-mpdal").modal("openModal");
                     }
                 });
 

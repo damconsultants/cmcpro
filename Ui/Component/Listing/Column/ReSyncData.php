@@ -68,42 +68,55 @@ class ReSyncData extends \Magento\Ui\Component\Listing\Columns\Column
      */
     public function prepareDataSource(array $dataSource)
     {
-        if (isset($dataSource['data']['items'])) {
-            foreach ($dataSource['data']['items'] as &$item) {
-                if (!isset($item['sku'])) {
-                    continue;
-                }
-                $sku = $item["sku"];
-                try {
-                    $_product = $this->_productRepository->get($sku);
-                    $product_canto_cron_val = $_product->getCantoCronSync();
-                    if (isset($item['id'])) {
-                        $viewUrlPath = $this->getData('config/viewUrlPath');
-                        $urlEntityParamName = $this->getData('config/urlEntityParamName');
-                        if ($item['media_id'] == null && $product_canto_cron_val != null) {
-                            $item[$this->getData('name')] = [
-                                'view' => [
-                                    'href' => $this->urlBuilder->getUrl(
-                                        $viewUrlPath,
-                                        [
-                                            $urlEntityParamName => $item['id'],
-                                        ]
-                                    ),
-                                    'label' => __('Re-Sync'),
-                                    'class' => 'action-primary',
-                                ],
-                            ];
-                        }
-                    }
-                } catch (Exception $e) {
-                    // Rendering must not mutate data: just flag the missing product in the cell
-                    $item[$this->getData('name')] = [
-                        'view' => [
-                            'label' => __('Product missing'),
-                            'class' => 'action-secondary',
-                        ],
-                    ];
-                }
+        if (!isset($dataSource['data']['items'])) {
+            return $dataSource;
+        }
+        // $item['lable'] here is already the RENDERED Status HTML (the Status column's
+        // prepareDataSource runs before this one), so it can't be read as 0/1. Read the
+        // RAW status from the table to tell Error (0) from Success (1).
+        $ids = [];
+        foreach ($dataSource['data']['items'] as $it) {
+            if (isset($it['id'])) {
+                $ids[] = (int) $it['id'];
+            }
+        }
+        $rawStatus = [];
+        if (!empty($ids)) {
+            $connection = $this->_resource->getConnection();
+            $select = $connection->select()
+                ->from($this->_resource->getTableName('canto_cron_data'), ['id', 'lable'])
+                ->where('id IN (?)', $ids);
+            $rawStatus = $connection->fetchPairs($select);
+        }
+        foreach ($dataSource['data']['items'] as &$item) {
+            // Re-Sync is a RETRY action — only show it on FAILED rows (raw Status = Error,
+            // lable == 0). Success/other rows get nothing.
+            if (!isset($item['sku'], $item['id'])
+                || !isset($rawStatus[$item['id']])
+                || (int) $rawStatus[$item['id']] !== 0
+            ) {
+                continue;
+            }
+            try {
+                $this->_productRepository->get($item['sku']);
+                $item[$this->getData('name')] = [
+                    'view' => [
+                        'href' => $this->urlBuilder->getUrl(
+                            $this->getData('config/viewUrlPath'),
+                            [$this->getData('config/urlEntityParamName') => $item['id']]
+                        ),
+                        'label' => __('Re-Sync'),
+                        'class' => 'action-primary',
+                    ],
+                ];
+            } catch (Exception $e) {
+                // Product was deleted — flag it instead of offering a dead Re-Sync.
+                $item[$this->getData('name')] = [
+                    'view' => [
+                        'label' => __('Product missing'),
+                        'class' => 'action-secondary',
+                    ],
+                ];
             }
         }
         return $dataSource;
